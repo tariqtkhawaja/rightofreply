@@ -29,11 +29,26 @@ and the security model.
 - Skills to consult when working tickets: `/grilling` and `/domain-modeling` for HITL
   tickets; `/research` for research tickets; `/prototype` when "how should it look/behave"
   is the open question.
+- Standing direction from Tariq (2026-12-10): all future commits follow best practice —
+  small, focused, conventional-commit messages, tests and docs updated with behaviour,
+  no secrets in code. Going forward, showcase design-systems thinking: treat the API
+  surface (routes, error shapes, naming, vocabulary) as a product with one consistent
+  design language, and carry that consistency into any later UI phases (tokens,
+  components, shared vocabulary) rather than one-off decisions per feature.
 - Tracker conventions: see [README](README.md) in this directory.
 
 ## Decisions so far
 
 <!-- one line per closed ticket: enough to judge relevance, then zoom the link for detail -->
+
+- [Auth approach for the API skeleton: single-user vs multi-tenant](tickets/01-auth-scope.md) —
+  single-operator bearer-token auth: static token in env/secrets (shared credential
+  pattern with the LLM key), resolved through a principal seam; `Authorization: Bearer`,
+  one error shape for 401 (403 reserved for future scopes); default-deny with `/health`
+  the only public route; the API is the single front door and the CLI is a pure API
+  client presenting the same token; TLS required when deployed; multi-org delta stated
+  (principal seam grows to token → org + role, `org_id` on tenant-scoped tables) but
+  deliberately not built.
 
 - [Embedding model options and pgvector configuration](tickets/05-embedding-options.md) —
   all candidates are OpenAI-compatible and cheap at this scale; token price is a
