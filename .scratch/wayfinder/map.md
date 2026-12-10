@@ -59,6 +59,18 @@ and the security model.
   CLI/API-triggered incremental pull with success-only cursor advance, cadence
   declared but unscheduled until the deployment ticket decides scheduling.
 
+- [Embedding model and pgvector configuration choice](tickets/08-embedding-choice.md) —
+  `text-embedding-3-small` at full 1,536 dims (chosen on vendor-simplicity and
+  stranger-clone reproducibility, not a bespoke eval; Voyage `voyage-4-lite` runner-up),
+  vectors in a dedicated embeddings table keyed by chunk with per-row `model`/`dimensions`
+  metadata (re-embedding is a table operation, not an ALTER), no vector index at launch —
+  exact cosine search in indexable query form, HNSW as the documented upgrade path
+  (IVFFlat ruled out), pgvector ≥ 0.7.0 floor, and the embedder behind env config
+  (`EMBEDDING_API_BASE`/`EMBEDDING_API_KEY`/`EMBEDDING_MODEL`) so any OpenAI-compatible
+  endpoint is a config change. Validation deferred to a golden retrieval check built on
+  the synthetic corpus (tickets 09/11); idempotent re-embedding pinned as a requirement
+  on ticket 09. Thaura recorded as a chat-LLM candidate (it has no embeddings endpoint).
+
 - [Embedding model options and pgvector configuration](tickets/05-embedding-options.md) —
   all candidates are OpenAI-compatible and cheap at this scale; token price is a
   non-issue, so quality and operational fit decide; HNSW (or no index at all) over
