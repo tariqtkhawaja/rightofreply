@@ -1,0 +1,54 @@
+# Map — rightofreply: security-first skeleton
+
+Labels: `wayfinder:map`
+
+## Destination
+
+A deployed API skeleton with auth, rate limiting, input validation, and documented LLM
+prompt-injection defences (OWASP LLM Top 10) — the first shippable milestone — with the
+phase-two pipeline decisions (ingestion, classification, RAG drafting, CLI review) mapped
+so nothing on that path needs re-litigating. Success: a stranger clones the repo, follows
+the README, runs it with their own API key and synthetic corpus; every draft cites its
+sources; the README states plainly what the tool does, what it refuses to do (auto-send),
+and the security model.
+
+## Notes
+
+- Domain: media-monitoring and right-of-reply drafting for advocacy organisations.
+  Ingests press coverage, flags items concerning the org or its causes, drafts grounded
+  responses for **human review**. Nothing is ever sent automatically.
+- Stack (decided, do not re-litigate): Python, FastAPI, Postgres with pgvector,
+  OpenAI-compatible hosted LLM API (key in env/secrets, never in code).
+- Name is the brand: `rightofreply`. No renames.
+- NewsCord (newscord.org) is a companion, not a dependency — nothing in the code touches it.
+- CLI-first human review for the MVP.
+- **Hard constraint**: synthetic documents and public articles only. No real member,
+  activist or supporter data ever enters this repo or its commits.
+- Cadence: weekend-sized sessions ~fortnightly over 2–3 months. Every ticket must be
+  completable in one session.
+- Skills to consult when working tickets: `/grilling` and `/domain-modeling` for HITL
+  tickets; `/research` for research tickets; `/prototype` when "how should it look/behave"
+  is the open question.
+- Tracker conventions: see [README](README.md) in this directory.
+
+## Decisions so far
+
+<!-- one line per closed ticket: enough to judge relevance, then zoom the link for detail -->
+
+## Not yet specified
+
+- **Later phases — mapped, not started**: web review dashboard; email/Slack delivery of
+  drafts; multi-org support. Each hangs on skeleton decisions (especially auth) — graduate
+  them once those land. None may begin before the skeleton milestone ships.
+- **Synthetic corpus design** — the data-hygiene constraint means the pipeline needs
+  synthetic documents that exercise classification and RAG realistically. How to generate
+  and shape them is fog until the pipeline and RAG-corpus decisions land.
+- **README security-model wording + stranger-clone test** — the final assembly check for
+  the destination (what the README must state, and a walkthrough proving a stranger can
+  clone-and-run). Graduates into a closing ticket once the skeleton decisions land.
+
+## Out of scope
+
+- **Any auto-send functionality.** The tool refuses to send; human approval is the product.
+- **Real member, activist or supporter data** in any form — hard constraint, not a preference.
+- **NewsCord integration.** Companion positioning only; no code touches it.
