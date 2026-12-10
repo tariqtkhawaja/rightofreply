@@ -71,6 +71,19 @@ and the security model.
   the synthetic corpus (tickets 09/11); idempotent re-embedding pinned as a requirement
   on ticket 09. Thaura recorded as a chat-LLM candidate (it has no embeddings endpoint).
 
+- [Ingestion-to-classification pipeline design and failure modes](tickets/09-pipeline-design.md) —
+  five linear stages (ingest → store → chunk+embed → classify → flag) with per-article
+  `status` making every stage resumable; one `articles` spine table with unique-URL
+  dedup and nullable `classified_concerns`, flags in their own table with review
+  lifecycle; two-tier classification (deterministic direct-mention tier + LLM cause
+  tier returning verdict + supporting quote — no sentiment/stance scoring); failure
+  modes handled by success-only cursors, newer-timestamp updates resetting status, and
+  confirm/dismiss recorded on flags (event-level dedup and classifier feedback loops
+  documented as non-goals); stage runners live behind the API per ticket 01's
+  front-door invariant, CLI as pure client, no scheduler until ticket 02; first
+  session's slice is Guardian ingest→store, testable without an LLM key. NewsCord
+  stays companion-only.
+
 - [Embedding model options and pgvector configuration](tickets/05-embedding-options.md) —
   all candidates are OpenAI-compatible and cheap at this scale; token price is a
   non-issue, so quality and operational fit decide; HNSW (or no index at all) over
