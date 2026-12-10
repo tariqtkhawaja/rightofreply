@@ -35,6 +35,25 @@ and the security model.
 
 <!-- one line per closed ticket: enough to judge relevance, then zoom the link for detail -->
 
+- [Embedding model options and pgvector configuration](tickets/05-embedding-options.md) —
+  all candidates are OpenAI-compatible and cheap at this scale; token price is a
+  non-issue, so quality and operational fit decide; HNSW (or no index at all) over
+  IVFFlat; 2,000-dim index limit and fixed column dims shape the schema. Findings:
+  `docs/research/embedding-options.md` on branch `research/embedding-options`.
+- [Prompt-injection defence landscape for untrusted news text](tickets/06-injection-research.md) —
+  OWASP 2025 keeps injection at LLM01 with seven named mitigations; spotlighting/datamarking
+  (~50%→<3% attack success) and instruction hierarchies are the evidenced layers, and the
+  toolless-drafter + human-approval-gate design already breaks the "lethal trifecta";
+  testing via BIPIA-style synthetic corpora in a per-PR CI gate. Findings:
+  `docs/research/injection-defences.md` on branch `research/injection-defences`.
+- [Ingestion legal and technical constraints: RSS vs scraping](tickets/04-ingestion-legal.md) —
+  RSS-first, scraping-last is the legally and operationally safer posture (major UK outlets
+  forbid crawling); terms differ sharply per source (Guardian Open Platform API tier is the
+  stand-out; Reuters/PA have no public feeds); NLA v Meltwater rules out commercial media
+  monitoring; fair dealing covers RoR quoting narrowly but not long-term full-text
+  storage. Findings: `docs/research/ingestion-legal.md` on branch
+  `research/ingestion-legal`, merged to `main`.
+
 ## Not yet specified
 
 - **Later phases — mapped, not started**: web review dashboard; email/Slack delivery of
