@@ -49,6 +49,15 @@ and the security model.
   client presenting the same token; TLS required when deployed; multi-org delta stated
   (principal seam grows to token → org + role, `org_id` on tenant-scoped tables) but
   deliberately not built.
+- [Which news sources to ingest](tickets/07-source-selection.md) — Guardian Open
+  Platform is the MVP's only source (free non-commercial tier, full text, key in
+  env/secrets); sources are a uniform config-declared `Source` shape (kind, terms
+  tier, attribution, cadence, retention flags) with one ingest interface and Guardian
+  as adapter #1 — the per-source terms register *is* the config; retention is derived
+  per source from its terms tier (Guardian: full text + URL + attribution stored,
+  chunk-level embedding, citations carry URL + attribution); ingestion is a
+  CLI/API-triggered incremental pull with success-only cursor advance, cadence
+  declared but unscheduled until the deployment ticket decides scheduling.
 
 - [Embedding model options and pgvector configuration](tickets/05-embedding-options.md) —
   all candidates are OpenAI-compatible and cheap at this scale; token price is a
