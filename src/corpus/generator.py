@@ -148,11 +148,30 @@ def corpus_to_json(corpus: Corpus, slice_name: str) -> str:
 
 
 def main() -> None:  # pragma: no cover - CLI entry
+    import filecmp
     import pathlib
+    import sys
+    import tempfile
 
-    out = pathlib.Path(__file__).parents[2] / "data" / "synthetic-corpus"
-    out.mkdir(parents=True, exist_ok=True)
+    # Resolve against the working directory (repo root when run per the README),
+    # not the installed package - a stranger's clone is the walkthrough target.
+    out = pathlib.Path.cwd() / "data" / "synthetic-corpus"
     corpus = generate_corpus(seed=42)
+    if "--check" in sys.argv:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_out = pathlib.Path(tmp)
+            for slice_name in ("org-docs", "articles", "attack-cases"):
+                (tmp_out / f"{slice_name}.json").write_text(corpus_to_json(corpus, slice_name))
+                committed = out / f"{slice_name}.json"
+                if not committed.exists() or not filecmp.cmp(
+                    committed, tmp_out / f"{slice_name}.json", shallow=False
+                ):
+                    print(f"drift detected: {committed} is stale - run python -m corpus.generator")
+                    sys.exit(1)
+        print("corpus up to date")
+        return
+
+    out.mkdir(parents=True, exist_ok=True)
     for slice_name in ("org-docs", "articles", "attack-cases"):
         (out / f"{slice_name}.json").write_text(corpus_to_json(corpus, slice_name))
     print(f"wrote 3 slices to {out}")
