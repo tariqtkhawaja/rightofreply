@@ -66,7 +66,9 @@ def operator_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("RIGHTOFREPLY_OPERATOR_TOKEN", OPERATOR_TOKEN)
     monkeypatch.delenv("RIGHTOFREPLY_RATE_LIMIT_DEFAULT", raising=False)
     monkeypatch.delenv("RIGHTOFREPLY_RATE_LIMIT_LLM", raising=False)
-    monkeypatch.delenv("RIGHTOFREPLY_DATABASE_URL", raising=False)
+    # NOTE: RIGHTOFREPLY_DATABASE_URL is owned by the session-scoped `database`
+    # fixture (set once, when a DB-dependent test first needs it) — deliberately
+    # not touched here, or per-test cleanup would break every later DB test.
 
 
 @pytest.fixture
