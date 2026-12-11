@@ -313,9 +313,18 @@ def create_app() -> FastAPI:
         """The human approval gate (ticket 10's mitigation 5): approval is
         the only publication path — and there is no publication path. The
         act is recorded per draft version, nothing is ever sent."""
-        rows = fetch_all("SELECT id, approved_at FROM drafts WHERE id = %s", (draft_id,))
+        rows = fetch_all(
+            "SELECT id, approved_at, refusal_state FROM drafts WHERE id = %s", (draft_id,)
+        )
         if not rows:
             raise RequestError(404, "not_found", "Resource not found.")
+        if rows[0]["refusal_state"] != "none":
+            # A refusal row records why the drafter was never invoked — there
+            # is no draft to approve. Review's next acts are re-drafting (a
+            # new version) or dismissing the flag.
+            raise RequestError(
+                422, "refusal_not_approvable", "A refusal row has no draft to approve."
+            )
         if rows[0]["approved_at"] is not None:
             raise RequestError(409, "already_approved", "Draft is already approved.")
         updated = fetch_all(
