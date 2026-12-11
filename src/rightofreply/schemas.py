@@ -140,7 +140,10 @@ class DraftCitationResponse(BaseModel):
     model_config = {"extra": "forbid"}
 
     seq: int
-    chunk_id: int
+    # NULL for a fabricated citation (the chunk it names does not exist —
+    # migration 005); corpus is then 'unknown' and quote_verified is always
+    # FALSE. Stored so review sees the fabrication rather than losing it.
+    chunk_id: int | None
     corpus: str
     cited_text: str
     quote_verified: bool
