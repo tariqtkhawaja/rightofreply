@@ -26,12 +26,15 @@ class TestTokenBucket:
         bucket._updated -= 2.0  # pretend 2 seconds passed → 2 tokens refilled
         assert bucket.try_consume() is True
 
-    def test_buckets_are_keyed_independently(self) -> None:
-        from rightofreply.ratelimit import BucketStore
+    def test_buckets_are_keyed_by_route_and_token(self) -> None:
+        from rightofreply.ratelimit import BucketStore, RateLimit
 
         store = BucketStore()
-        a = store.bucket_for_key("token-a", (1, 0.0))
-        b = store.bucket_for_key("token-b", (1, 0.0))
+        limit = RateLimit(name="default", per_minute=1)
+        a = store.bucket_for("/whoami", "token-a", limit)
+        b = store.bucket_for("/whoami", "token-b", limit)
+        c = store.bucket_for("/echo", "token-a", limit)
         assert a.try_consume() is True
         assert b.try_consume() is True  # token-a's spend doesn't drain token-b
+        assert c.try_consume() is True  # ...nor the same token on another route
         assert a.try_consume() is False

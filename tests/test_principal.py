@@ -28,18 +28,22 @@ class TestResolvePrincipal:
 class TestAuthenticateHeader:
     def test_valid_bearer_header_returns_operator(self, monkeypatch) -> None:
         monkeypatch.setenv("RIGHTOFREPLY_OPERATOR_TOKEN", "secret-token")
-        assert authenticate_header("Bearer secret-token") == Operator(name="operator")
+        result = authenticate_header("Bearer secret-token")
+        assert result.authenticated
+        assert result.operator == Operator(name="operator")
 
-    def test_missing_header_returns_error_body(self, monkeypatch) -> None:
+    def test_missing_header_returns_error_result(self, monkeypatch) -> None:
         monkeypatch.setenv("RIGHTOFREPLY_OPERATOR_TOKEN", "secret-token")
-        assert authenticate_header(None) == {
+        result = authenticate_header(None)
+        assert not result.authenticated
+        assert result.error_body == {
             "error": {"code": "unauthorized", "message": "Authentication required."}
         }
 
-    def test_non_bearer_scheme_returns_error_body(self, monkeypatch) -> None:
+    def test_non_bearer_scheme_returns_error_result(self, monkeypatch) -> None:
         monkeypatch.setenv("RIGHTOFREPLY_OPERATOR_TOKEN", "secret-token")
         assert authenticate_header("Basic abc") == authenticate_header(None)
 
-    def test_wrong_token_returns_error_body(self, monkeypatch) -> None:
+    def test_wrong_token_returns_error_result(self, monkeypatch) -> None:
         monkeypatch.setenv("RIGHTOFREPLY_OPERATOR_TOKEN", "secret-token")
         assert authenticate_header("Bearer nope") == authenticate_header(None)

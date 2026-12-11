@@ -10,6 +10,18 @@ import time
 from dataclasses import dataclass
 
 
+@dataclass(frozen=True)
+class RateLimit:
+    """A limit class: capacity and refill. Named because it appears in config."""
+
+    name: str
+    per_minute: int
+
+    @property
+    def per_second(self) -> float:
+        return self.per_minute / 60.0
+
+
 @dataclass
 class TokenBucket:
     capacity: int
@@ -34,20 +46,26 @@ class TokenBucket:
 
 
 class BucketStore:
-    """One bucket per (key, limit) pair — bearer tokens now, scopes later."""
+    """One bucket per (route, token, limit) — per-route per ticket 03."""
 
     def __init__(self) -> None:
-        self._buckets: dict[tuple[str, int, float], TokenBucket] = {}
+        self._buckets: dict[tuple[str, str, RateLimit], TokenBucket] = {}
 
-    def bucket_for_key(self, key: str, limit: tuple[int, float]) -> TokenBucket:
-        capacity, refill_rate = limit
-        slot = (key, capacity, refill_rate)
+    def bucket_for(self, route: str, token_key: str, limit: RateLimit) -> TokenBucket:
+        slot = (route, token_key, limit)
         if slot not in self._buckets:
-            self._buckets[slot] = TokenBucket(capacity=capacity, refill_rate_per_sec=refill_rate)
+            self._buckets[slot] = TokenBucket(
+                capacity=limit.per_minute, refill_rate_per_sec=limit.per_second
+            )
         return self._buckets[slot]
 
 
-def _limits_from_env() -> tuple[int, int]:
-    default_per_min = int(os.environ.get("RIGHTOFREPLY_RATE_LIMIT_DEFAULT", "60"))
+def _limit_for_route(path: str) -> RateLimit:
+    """LLM-touching routes get the tight cap (ticket 03); declared here so the
+    split exists before the pipeline routes arrive."""
+    llm_routes: frozenset[str] = frozenset()
     llm_per_min = int(os.environ.get("RIGHTOFREPLY_RATE_LIMIT_LLM", "10"))
-    return default_per_min, llm_per_min
+    if path in llm_routes:
+        return RateLimit(name="llm", per_minute=llm_per_min)
+    default_per_min = int(os.environ.get("RIGHTOFREPLY_RATE_LIMIT_DEFAULT", "60"))
+    return RateLimit(name="default", per_minute=default_per_min)
