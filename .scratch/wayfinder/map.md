@@ -96,6 +96,15 @@ and the security model.
   slice; approval recorded per draft version; nothing sends. Pipeline now
   end-to-end: ingest → embed → classify → review → draft → approve.
 
+- [Refusal rows block their own retry: the pending queue needs an exit](tickets/19-refusal-retry-exit.md) —
+  found live testing ticket 17's follow-ups: a refusal row is an unapproved
+  draft that can never be approved, so `pending_flags()` skips the refused
+  flag forever and review has no API act to clear it. Preferred shape: the
+  pending query stops counting refusal rows as blocking, retried refusals
+  become new versions, and the idempotence question (does an unchanged-state
+  re-run mint a refusal version every run?) is decided in the ticket before
+  building. Open for the next session.
+
 - [NewsCord as a second source + the comparison digest](tickets/18-newscord-source-digest.md) —
   researched, not built: the terms gate is unsettled by any public document
   (site ToS §8 reserves headlines/excerpts/source material to their owners and
