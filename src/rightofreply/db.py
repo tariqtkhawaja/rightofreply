@@ -48,3 +48,13 @@ def fetch_all(query: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
     with connect() as conn:
         rows = conn.execute(query, params).fetchall()
     return [dict(r) for r in rows]
+
+
+def execute_statement(query: str, params: tuple[Any, ...] = ()) -> int:
+    """Run a statement that returns no rows (UPDATE/DELETE/DDL); return the
+    row count. Distinct from fetch_all because psycopg refuses .fetchall()
+    on rowless commands."""
+    with connect() as conn:
+        cursor = conn.execute(query, params)
+        count = cursor.rowcount
+    return count

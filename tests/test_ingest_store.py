@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from rightofreply.db import fetch_all
+from rightofreply.db import execute_statement, fetch_all
 from rightofreply.ingest import get_cursor, run_ingest
 from rightofreply.sources.base import ArticleRecord, SourceFetchError
 from rightofreply.store import store_articles
@@ -82,7 +82,7 @@ def test_store_same_url_unchanged_is_noop() -> None:
 
 def test_store_newer_timestamp_updates_and_resets_status() -> None:
     store_articles([make_record()])
-    fetch_all("UPDATE articles SET status = 'classified', classified_concerns = true")
+    execute_statement("UPDATE articles SET status = 'classified', classified_concerns = true")
     later = datetime(2026, 12, 2, 9, 0, 0, tzinfo=UTC)
     outcome = store_articles([make_record(updated=later)])
     assert (outcome.inserted, outcome.updated, outcome.unchanged) == (0, 1, 0)
