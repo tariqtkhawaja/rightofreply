@@ -2,7 +2,8 @@
 
 Every command goes through the API with the operator token; the CLI never
 touches Postgres or a source directly. Commands: `ingest`, `embed-pending`,
-`classify-pending`, `show-articles`, `show-flags`.
+`classify-pending`, `review-flag`, `draft-pending`, `show-drafts`,
+`approve-draft`, `show-articles`, `show-flags`.
 """
 
 from __future__ import annotations
@@ -99,6 +100,59 @@ def cmd_show_articles(args: argparse.Namespace) -> None:
     print(f"\n{payload['total']} article(s)")
 
 
+def cmd_review_flag(args: argparse.Namespace) -> None:
+    payload = _request("POST", f"/flags/{args.flag_id}/review", {"action": args.action})
+    print(
+        f"flag {payload['id']} -> {payload['review_state']}"
+        + (f" at {payload['reviewed_at']}" if payload["reviewed_at"] else "")
+    )
+
+
+def cmd_draft_pending(args: argparse.Namespace) -> None:
+    payload = _request("POST", "/draft/pending")
+    print(
+        f"drafted {payload['flags_drafted']} flag(s): "
+        f"{payload['drafts_created']} draft(s) created, "
+        f"{payload['refusals']} refusal(s), "
+        f"{payload['citations_verified']} citation(s) verified"
+    )
+
+
+def cmd_show_drafts(args: argparse.Namespace) -> None:
+    params = [f"limit={args.limit}"]
+    if args.flag_id is not None:
+        params.append(f"flag_id={args.flag_id}")
+    payload = _request("GET", f"/drafts?{'&'.join(params)}")
+    for draft in payload["drafts"]:
+        marker = "APPROVED" if draft["approved_at"] else "awaiting review"
+        if draft["refusal_state"] != "none":
+            print(
+                f"[{marker}] draft {draft['id']} v{draft['version']} "
+                f"(flag {draft['flag_id']}): REFUSAL — {draft['refusal_state']}"
+            )
+            continue
+        print(f"[{marker}] draft {draft['id']} v{draft['version']} (flag {draft['flag_id']}):")
+        print(draft["text"])
+        for citation in draft["citations"]:
+            state = "verified" if citation["quote_verified"] else "UNVERIFIED"
+            trunc = "…" if len(citation["cited_text"]) > 80 else ""
+            print(
+                f"    [{state}] ({citation['corpus']}) chunk {citation['chunk_id']}: "
+                f'"{citation["cited_text"][:80]}{trunc}"'
+            )
+        print()
+    print(f"{payload['total']} draft(s)")
+
+
+def cmd_approve_draft(args: argparse.Namespace) -> None:
+    payload = _request("POST", f"/drafts/{args.draft_id}/approve")
+    print(
+        f"approved draft {payload['id']} v{payload['version']} "
+        f"(flag {payload['flag_id']}) at {payload['approved_at']}"
+    )
+    print("Recorded. Nothing was sent — there is no send function to approve.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="rightofreply", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -122,6 +176,23 @@ def main() -> None:
     show.add_argument("--status", default=None, help="Filter by pipeline status")
     show.add_argument("--limit", type=int, default=50)
     show.set_defaults(func=cmd_show_articles)
+
+    review = sub.add_parser("review-flag", help="Confirm or dismiss a flag.")
+    review.add_argument("flag_id", type=int)
+    review.add_argument("action", choices=["confirmed", "dismissed"])
+    review.set_defaults(func=cmd_review_flag)
+
+    draft = sub.add_parser("draft-pending", help="Draft confirmed flags with retrievable coverage.")
+    draft.set_defaults(func=cmd_draft_pending)
+
+    drafts = sub.add_parser("show-drafts", help="Show drafts with their citations.")
+    drafts.add_argument("--flag-id", type=int, default=None, help="Filter by flag")
+    drafts.add_argument("--limit", type=int, default=50)
+    drafts.set_defaults(func=cmd_show_drafts)
+
+    approve = sub.add_parser("approve-draft", help="Record human approval of a draft.")
+    approve.add_argument("draft_id", type=int)
+    approve.set_defaults(func=cmd_approve_draft)
 
     args = parser.parse_args()
     args.func(args)
