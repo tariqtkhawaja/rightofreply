@@ -169,6 +169,17 @@ and the security model.
   pinned model. Honesty is enforced by three CI checks: registry allowlist, visible
   synthetic framing, byte-identical drift guard.
 
+- [Guardian ingest → store: first pipeline slice](tickets/14-guardian-ingest-store.md) —
+  shipped ticket 09's first session slice: psycopg 3 with per-operation transactional
+  `connect()`, minimal versioned-SQL migrations (no alembic at MVP), `articles` spine +
+  `ingestion_cursors` (missing row = unknown coverage), ticket-07 `Source` register with
+  `SourceClient` protocol and Guardian Open Platform adapter #1 (date-granular
+  `from-date` cursor, non-storable articles skipped not husked), idempotent store (new
+  URL inserts / newer `updated_at` resets status / unchanged is a no-op), success-only
+  cursor advance with loud failures, `POST /ingest/run` + `GET /articles` in the shared
+  error vocabulary behind the ticket-01 boundary, CLI as pure API client. Real-Postgres
+  test suite skipped locally, required in CI. Chunk+embed is session 2.
+
 - [README security-model wording + stranger-clone walkthrough](tickets/13-readme-security-model.md) —
   became an implementation session: the walkthrough exposed an empty repo, so the
   skeleton shipped with its README. FastAPI default-deny boundary (public allowlist =

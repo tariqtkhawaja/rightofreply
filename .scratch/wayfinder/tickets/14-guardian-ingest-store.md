@@ -1,5 +1,5 @@
 ---
-Status: open
+Status: closed
 Labels: wayfinder:task
 Assignee: thaura (session 2026-12-11)
 Blocked-by: 07-source-selection.md, 09-pipeline-design.md
@@ -41,4 +41,49 @@ no DB is reachable — CI always has one).
 
 ## Resolution
 
-(appended when resolved)
+Resolved 2026-12-11 (implementation session). The slice shipped as three commits:
+deps → pipeline core → API/CLI surface.
+
+- **DB access** — psycopg 3 (sync), one connection per operation via a
+  `connect()` context manager (one transaction each: commit on success, rollback
+  on exception — the transactional half of ticket 09's rerun-safety invariant).
+  DSN from `RIGHTOFREPLY_DATABASE_URL`; a missing DSN raises loudly and the API
+  answers 500 `storage_unavailable` in the shared shape — never a fabricated
+  success.
+- **Migrations** — minimal versioned-SQL runner (`rightofreply/migrations/*.sql`,
+  numbered, applied in order, `schema_migrations` table for idempotence). No
+  alembic at MVP: fewer moving parts; the upgrade path is noted.
+- **Schema (001_articles_spine.sql)** — `articles` exactly per ticket 09
+  (source identity, content, `status` CHECK-constrained to the five pipeline
+  states, nullable `classified_concerns`, `state_changed_at`) with unique `url`;
+  `ingestion_cursors` (one row per source, missing row = never pulled = unknown
+  coverage). Chunks/embeddings/flags tables deliberately deferred to their
+  slices.
+- **Source seam** — ticket 07's uniform `Source` register (kind, terms tier,
+  attribution, cadence, retention flags) with a `SourceClient` protocol
+  (`fetch_since(cursor) -> list[ArticleRecord] | raise SourceFetchError`);
+  `GuardianClient` is implementation #1 against the Open Platform content API
+  (`show-fields=headline,bodyText,byline,lastModified`, paged, `from-date`
+  window as the cursor, date-granular; articles without storable full text are
+  skipped, not stored as husks).
+- **Store stage** — insert new URLs as `stored`; newer `updated_at` updates
+  content and resets status + nulls `classified_concerns` (downstream re-runs);
+  unchanged/older timestamps are no-ops. Batch is one transaction.
+- **Ingest runner** — pull, store, advance cursor to the newest
+  updated/published date only on success; failed pulls log loudly, leave the
+  cursor untouched, and report `success: false` (unknown coverage stays
+  unknown).
+- **API + CLI** — `POST /ingest/run` and `GET /articles` (status filter, bounded
+  paging) behind the ticket-01 boundary; honest 422s as `RequestError`
+  (`unknown_source`, `unknown_status`) in the shared error shape; CLI
+  (`ingest`, `show-articles`) as a pure API client.
+- **Tests** — real-Postgres storage-semantics suite (insert/update-reset/no-op,
+  success-only cursor, rerun safety) skipped locally when no container is
+  reachable and always run against the pgvector service container in CI;
+  HTTP-surface tests for auth/validation/error-shape, storage-independent ones
+  runnable anywhere.
+
+Out of scope, unchanged: chunk+embed (session 2), classify+flag (session 3),
+scheduler, LLM calls. Note: the storage tests were not exercised locally (no
+container runtime on this machine) — they run first push to CI; the HTTP and
+unit suites are green locally.

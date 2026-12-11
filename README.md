@@ -25,6 +25,7 @@ python -m venv .venv && .venv/bin/pip install '.[dev]'
 
 # Credentials (env/secrets only — never in code):
 export RIGHTOFREPLY_OPERATOR_TOKEN="choose-a-long-random-token"   # API auth
+export RIGHTOFREPLY_DATABASE_URL="postgresql://.../rightofreply"  # pipeline spine
 # export OPENAI_API_KEY=...        # LLM key (pipeline sessions)
 # export GUARDIAN_API_KEY=...      # news source key (ingest sessions)
 
@@ -37,6 +38,21 @@ curl -H "Authorization: Bearer $RIGHTOFREPLY_OPERATOR_TOKEN" \
 # Regenerate the synthetic corpus (byte-identical; CI enforces this):
 .venv/bin/python -m corpus.generator --check
 ```
+
+### Pipeline: ingest → store (first slice)
+
+The first pipeline stage runs behind the API. With `RIGHTOFREPLY_DATABASE_URL` and
+`GUARDIAN_API_KEY` set:
+
+```bash
+.venv/bin/python -m rightofreply.cli ingest guardian    # pull + store, success-only cursor
+.venv/bin/python -m rightofreply.cli show-articles      # inspect what was stored
+```
+
+Or drive the API directly: `POST /ingest/run` (`{"source_id": "guardian"}`) and
+`GET /articles?status=stored`. Schema ships as versioned SQL migrations applied by
+`rightofreply.migrations`; a failed pull leaves the cursor where it was — coverage
+stays unknown, never a synthesized "all clear". Re-running ingest is always safe.
 
 The synthetic corpus under `data/synthetic-corpus/` is entirely fictional — see
 [Synthetic data](#synthetic-data) below.
