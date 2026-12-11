@@ -11,14 +11,16 @@ re-running drafts nothing new — only confirmed flags without an unapproved
 draft are processed. A verified draft advances its flag `confirmed → drafted`;
 approval is a separate human act (`POST /drafts/{id}/approve`), recorded per
 version. Refusal states per ticket 11: below the similarity floor, no draft is
-attempted — the flag moves to a refusal state instead (stored as a refusal
-draft row), the drafter LLM is never invoked on empty retrieval.
+attempted — the drafter LLM is never invoked on empty retrieval, a refusal row
+records why (ticket 19: the flag stays `confirmed` — the refusal re-queues the
+flag, and an unchanged re-run re-mints nothing), and the run continues with the
+remaining flags (a fabricated citation is a per-flag outcome, not an
+infrastructure failure; `DrafterError` stays reserved for the drafter being
+unreachable, which fails the run loudly).
 
 Mechanical gate: a draft whose every citation fails verification is refused —
-nothing stored for that flag, which stays `confirmed` (the next run retries
-it), and the run continues with the remaining flags (a fabricated citation is
-a per-flag outcome, not an infrastructure failure; `DrafterError` stays
-reserved for the drafter being unreachable, which fails the run loudly).
+nothing stored for that flag, which stays `confirmed` (the next run retries it),
+and the run continues with the remaining flags.
 
 Per-flag transactions: a flag is never left half-drafted.
 """
@@ -73,7 +75,14 @@ class _RunAccumulator:
 
 def pending_flags() -> list[dict[str, Any]]:
     """Confirmed flags with no unapproved draft — the stage's work queue.
-    A re-run re-drafts nothing."""
+    A re-run re-drafts nothing.
+
+    Refusal rows (ticket 19) are not drafts and do not block: a refused flag
+    is `confirmed` with the refusal as history, so it re-enters the queue on
+    the next run. The idempotence guard is the flag's own state: a refusal
+    stored since the flag's last review act keeps the flag `confirmed`, and
+    `_refusal_pending` below skips re-minting the same refusal every run —
+    a re-confirm (which bumps `reviewed_at`) is the retry trigger."""
     return fetch_all(
         """
         SELECT f.id, f.supporting_quote, f.article_id,
@@ -83,7 +92,9 @@ def pending_flags() -> list[dict[str, Any]]:
          WHERE f.review_state = 'confirmed'
            AND NOT EXISTS (
                SELECT 1 FROM drafts d
-                WHERE d.flag_id = f.id AND d.approved_at IS NULL
+                WHERE d.flag_id = f.id
+                  AND d.refusal_state = 'none'
+                  AND d.approved_at IS NULL
            )
          ORDER BY f.id
         """
@@ -164,10 +175,34 @@ def _next_version(conn: Connection[dict[str, Any]], flag_id: int) -> int:
     return (row["v"] if row else 0) + 1
 
 
-def _store_refusal(conn: Connection[dict[str, Any]], flag_id: int, refusal_state: str) -> None:
+def _store_refusal(conn: Connection[dict[str, Any]], flag_id: int, refusal_state: str) -> bool:
     """A refusal is recorded as a draft row with the refusal state and no
     citations — reviewable history of why the drafter was never invoked
-    (ticket 11's two distinct refusal states)."""
+    (ticket 11's two distinct refusal states).
+
+    The flag stays `confirmed` (ticket 19's state decision): a refusal is not
+    a draft, there is nothing to review, and `drafted` would be a lie. The
+    refusal must not block its own retry, which also means it must not be
+    re-minted on every unchanged re-run (run-idempotence, ticket 09): returns
+    False — writing nothing — when the flag's latest row is already this
+    refusal, made since the flag's last review act. A re-confirm bumps
+    `reviewed_at` and is the retry trigger that mints the next version."""
+    row = conn.execute(
+        """
+        SELECT d.refusal_state AS refusal_state
+          FROM drafts d
+          JOIN flags f ON f.id = d.flag_id
+         WHERE d.flag_id = %s
+           AND d.created_at >= coalesce(f.reviewed_at, '-infinity'::timestamptz)
+         ORDER BY d.created_at DESC, d.id DESC
+         LIMIT 1
+        """,
+        (flag_id,),
+    ).fetchone()
+    if row is not None and row["refusal_state"] != "none":
+        # Latest post-review row is already a refusal — unchanged state, the
+        # re-run records nothing new. The refusal history stays reviewable.
+        return False
     version = _next_version(conn, flag_id)
     conn.execute(
         """
@@ -176,12 +211,13 @@ def _store_refusal(conn: Connection[dict[str, Any]], flag_id: int, refusal_state
         """,
         (flag_id, version, "", refusal_state),
     )
-    _advance_flag(conn, flag_id)
+    return True
 
 
 def _advance_flag(conn: Connection[dict[str, Any]], flag_id: int) -> None:
-    """A flag whose draft (or refusal row) is stored advances
-    `confirmed → drafted`."""
+    """A flag whose *draft* is stored advances `confirmed → drafted`. Refusals
+    never advance (ticket 19): a refusal is not a draft, there is nothing to
+    review, and the flag staying `confirmed` is what re-queues it."""
     conn.execute(
         """
         UPDATE flags SET review_state = 'drafted', reviewed_at = now()
@@ -208,8 +244,8 @@ def _draft_flag(
     org = _retrieve(conn, query_embedding, "org", ORG_TOP, org_floor)
 
     if not news:
-        _store_refusal(conn, flag["id"], "no-retrievable-coverage")
-        acc.refusals += 1
+        if _store_refusal(conn, flag["id"], "no-retrievable-coverage"):
+            acc.refusals += 1
         return
 
     # The drafter never writes to the DB; its output is untrusted until the

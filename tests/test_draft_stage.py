@@ -374,7 +374,9 @@ def test_run_continues_after_gate_refusal(monkeypatch: pytest.MonkeyPatch) -> No
 
 def test_no_retrievable_coverage_refusal(monkeypatch: pytest.MonkeyPatch) -> None:
     """Below the similarity floor the drafter is never invoked — a refusal
-    draft row records why (ticket 11's refusal states)."""
+    draft row records why (ticket 11's refusal states). The flag stays
+    `confirmed` (ticket 19): a refusal is not a draft, there is nothing to
+    review, and staying `confirmed` is what re-queues the flag."""
     flag_id = seed_world()
     _confirm_flag(flag_id)
     # Empty the news corpus: news retrieval comes back genuinely empty — the
@@ -388,7 +390,95 @@ def test_no_retrievable_coverage_refusal(monkeypatch: pytest.MonkeyPatch) -> Non
     refusal = fetch_all("SELECT refusal_state FROM drafts ORDER BY id DESC LIMIT 1")[0]
     assert refusal["refusal_state"] == "no-retrievable-coverage"
     flag = fetch_all("SELECT review_state FROM flags WHERE id = %s", (flag_id,))[0]
+    assert flag["review_state"] == "confirmed"
+
+
+def test_refused_flag_is_retried_when_coverage_appears(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ticket 19's core defect: a refusal row must not block its own retry.
+    After a `no-retrievable-coverage` refusal, new coverage (a re-ingested,
+    re-embedded article) means the next run drafts the flag — and the new
+    draft is a new version alongside the refusal history."""
+    flag_id = seed_world()
+    _confirm_flag(flag_id)
+    with _connect() as conn:
+        conn.execute("DELETE FROM chunks WHERE corpus = 'news'")
+    assert run_draft_pending(embedder=DeterministicEmbedder()).refusals == 1
+
+    # Coverage appears: re-ingest the article with a newer timestamp (the
+    # update-reset path resets it to `stored`), re-embed, re-confirm.
+    store_articles(
+        [
+            ArticleRecord(
+                source_id="guardian",
+                url="https://example.test/mention",
+                published_at=T,
+                updated_at=datetime(2026, 12, 2, 9, 0, 0, tzinfo=UTC),
+                attribution="Test Byline",
+                headline="Fairfield Civic Trust demands answers over housing record",
+                body_text=NEWS_BODY,
+            )
+        ]
+    )
+    _embed_all(DeterministicEmbedder())
+    _confirm_flag(flag_id)
+
+    chunk_rows = fetch_all("SELECT id, seq FROM chunks WHERE corpus = 'news' ORDER BY seq")
+    body_chunk_id = next(r["id"] for r in chunk_rows if r["seq"] == 1)
+    _fake_drafter(
+        monkeypatch,
+        [
+            {
+                "chunk_id": body_chunk_id,
+                "cited_text": "The council says the Fairfield Civic Trust was consulted",
+            }
+        ],
+    )
+    result = run_draft_pending(embedder=DeterministicEmbedder())
+    assert result.drafts_created == 1
+    versions = fetch_all(
+        "SELECT version, refusal_state FROM drafts WHERE flag_id = %s ORDER BY version",
+        (flag_id,),
+    )
+    # Refusal history preserved; the draft is the next version.
+    assert [(v["version"], v["refusal_state"]) for v in versions] == [
+        (1, "no-retrievable-coverage"),
+        (2, "none"),
+    ]
+    flag = fetch_all("SELECT review_state FROM flags WHERE id = %s", (flag_id,))[0]
     assert flag["review_state"] == "drafted"
+
+
+def test_refusal_rerun_with_unchanged_state_mints_nothing() -> None:
+    """Ticket 19's idempotence question, decided: an unchanged re-run does not
+    mint a refusal version every run — the guard skips a refusal already made
+    since the flag's last review act. A re-confirm (bumping `reviewed_at`) is
+    the retry trigger that mints the next version."""
+    flag_id = seed_world()
+    _confirm_flag(flag_id)
+    with _connect() as conn:
+        conn.execute("DELETE FROM chunks WHERE corpus = 'news'")
+    first = run_draft_pending(embedder=DeterministicEmbedder())
+    assert first.refusals == 1
+    second = run_draft_pending(embedder=DeterministicEmbedder())
+    assert second.refusals == 0
+    assert second.drafts_created == 0
+    assert fetch_all("SELECT count(*) AS n FROM drafts")[0]["n"] == 1
+
+    # Re-confirming the flag is the human retry trigger: the next run mints
+    # the next refusal version (the corpus is still empty).
+    _confirm_flag(flag_id)
+    third = run_draft_pending(embedder=DeterministicEmbedder())
+    assert third.refusals == 1
+    versions = fetch_all(
+        "SELECT version, refusal_state FROM drafts WHERE flag_id = %s ORDER BY version",
+        (flag_id,),
+    )
+    assert [(v["version"], v["refusal_state"]) for v in versions] == [
+        (1, "no-retrievable-coverage"),
+        (2, "no-retrievable-coverage"),
+    ]
 
 
 def test_rerun_is_idempotent(monkeypatch: pytest.MonkeyPatch) -> None:
