@@ -59,7 +59,8 @@ def clean_db(database: str) -> str:
     from rightofreply.db import connect
 
     with connect() as conn:
-        conn.execute("TRUNCATE articles, ingestion_cursors")
+        # CASCADE: chunks/embeddings reference articles and truncate with it.
+        conn.execute("TRUNCATE articles, ingestion_cursors, chunks, embeddings CASCADE")
     return database
 
 
