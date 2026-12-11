@@ -50,6 +50,18 @@ class IngestRunResponse(BaseModel):
     cursor: str | None
 
 
+class EmbedRunResponse(BaseModel):
+    """Body of POST /embed/pending — what the chunk+embed stage did. Counts
+    mirror `EmbedRunResult` so the CLI reports the runner's outcome verbatim."""
+
+    model_config = {"extra": "forbid"}
+
+    articles_chunked: int
+    chunks_created: int
+    chunks_replaced: int
+    embedded: int
+
+
 class ArticleResponse(BaseModel):
     """The article as the API shows it. Pipeline internals (`state_changed_at`
     etc.) stay behind the surface; review-relevant fields are exposed."""
