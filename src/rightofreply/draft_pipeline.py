@@ -14,6 +14,12 @@ version. Refusal states per ticket 11: below the similarity floor, no draft is
 attempted — the flag moves to a refusal state instead (stored as a refusal
 draft row), the drafter LLM is never invoked on empty retrieval.
 
+Mechanical gate: a draft whose every citation fails verification is refused —
+nothing stored for that flag, which stays `confirmed` (the next run retries
+it), and the run continues with the remaining flags (a fabricated citation is
+a per-flag outcome, not an infrastructure failure; `DrafterError` stays
+reserved for the drafter being unreachable, which fails the run loudly).
+
 Per-flag transactions: a flag is never left half-drafted.
 """
 
@@ -131,20 +137,20 @@ def _retrieve(
 
 def _verify_citations(
     conn: Connection[dict[str, Any]], output: DraftOutput
-) -> list[tuple[int, str, str, bool]]:
+) -> list[tuple[int | None, str, str, bool]]:
     """The citation gate, part 2: every claimed citation is verified against
     the actual chunk — the cited text must appear in that chunk. Returns
-    (chunk_id, corpus, cited_text, verified) rows; a citation naming an
-    unknown chunk is dropped loudly."""
-    rows: list[tuple[int, str, str, bool]] = []
+    (chunk_id, corpus, cited_text, verified) rows; a fabricated citation (the
+    chunk it names doesn't exist) is stored UNVERIFIED so review sees it —
+    a fabricated citation is evidence, not noise to drop."""
+    rows: list[tuple[int | None, str, str, bool]] = []
     for citation in output.citations:
         chunk = conn.execute(
             "SELECT corpus, text FROM chunks WHERE id = %s", (citation.chunk_id,)
         ).fetchone()
         if chunk is None:
-            logger.error(
-                "Drafter cited unknown chunk %s — dropping the citation.", citation.chunk_id
-            )
+            logger.error("Drafter cited unknown chunk %s — storing UNVERIFIED.", citation.chunk_id)
+            rows.append((None, "unknown", citation.cited_text, False))
             continue
         verified = citation.cited_text.strip().casefold() in chunk["text"].casefold()
         rows.append((citation.chunk_id, chunk["corpus"], citation.cited_text, verified))
@@ -170,10 +176,16 @@ def _store_refusal(conn: Connection[dict[str, Any]], flag_id: int, refusal_state
         """,
         (flag_id, version, "", refusal_state),
     )
+    _advance_flag(conn, flag_id)
+
+
+def _advance_flag(conn: Connection[dict[str, Any]], flag_id: int) -> None:
+    """A flag whose draft (or refusal row) is stored advances
+    `confirmed → drafted`."""
     conn.execute(
         """
         UPDATE flags SET review_state = 'drafted', reviewed_at = now()
-         WHERE id = %s
+         WHERE id = %s AND review_state = 'confirmed'
         """,
         (flag_id,),
     )
@@ -211,9 +223,15 @@ def _draft_flag(
         # The mechanical gate: a draft with no *verified* citation is rejected
         # outright — nothing is stored (ticket 11: zero-citation drafts are
         # rejected mechanically; an unverifiable citation is not a citation).
-        raise DrafterError(
-            f"Every citation failed verification for flag {flag['id']}; refusing the draft."
+        # This is a per-flag mechanical outcome, not an infrastructure
+        # failure: the flag stays `confirmed` (the next run retries it) and
+        # the run continues with the remaining flags. DrafterError stays
+        # reserved for the drafter being unreachable.
+        logger.error(
+            "Every citation failed verification for flag %s; refusing the draft.", flag["id"]
         )
+        acc.refusals += 1
+        return
 
     version = _next_version(conn, flag["id"])
     cursor = conn.execute(
@@ -236,13 +254,7 @@ def _draft_flag(
             """,
             (draft_id, seq, chunk_id, corpus, cited_text, verified),
         )
-    conn.execute(
-        """
-        UPDATE flags SET review_state = 'drafted', reviewed_at = now()
-         WHERE id = %s AND review_state = 'confirmed'
-        """,
-        (flag["id"],),
-    )
+    _advance_flag(conn, flag["id"])
     acc.flags_drafted += 1
     acc.drafts_created += 1
     acc.citations_verified += sum(1 for row in citation_rows if row[3])
@@ -282,6 +294,8 @@ def run_draft_pending(
             try:
                 _draft_flag(conn, flag, acc, _query_embed, news_floor, org_floor)
             except DrafterError:
+                # The drafter is unreachable — infrastructure failure, loud:
+                # this flag rolls back (stays `confirmed`) and the run aborts.
                 logger.exception("Drafting failed for flag %s", flag["id"])
                 raise
     return acc.freeze()
