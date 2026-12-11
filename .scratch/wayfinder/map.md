@@ -137,17 +137,36 @@ and the security model.
   perimeter, not injection defence, with a pointer to ticket 10's separate defences
   section.
 
+- [Prompt-injection defence strategy and its tests](tickets/10-injection-strategy.md) —
+  five runtime layers: datamarking of untrusted news text (over forgeable delimiting,
+  per Microsoft's ASR evidence), task isolation + instruction hierarchy in the system
+  prompt, toolless drafter named as the structural least-privilege control, output
+  validation (schema + ticket 11's mechanical citation gate + no verbatim untrusted
+  phrasing), and the unconditional human-approval gate armed with a grounded review
+  packet (citations + groundedness summary; decisions recorded per draft version).
+  ML ingestion classifier deferred as documented upgrade path. Tests: two-tier committed
+  pytest corpus in BIPIA shape (synthetic article × payload families × 3 positions) —
+  Tier 1 keyless per-PR hermetic gate, Tier 2 scheduled LLM-backed scan on a pinned
+  snapshot measuring both ASR and over-refusal, failures harvested into the regression
+  corpus; no Promptfoo/garak at MVP. README security model: OWASP mapping, lethal-trifecta
+  framing, perimeter/pipeline split, honest limitations.
+
 ## Not yet specified
 
 - **Later phases — mapped, not started**: web review dashboard; email/Slack delivery of
   drafts; multi-org support. Each hangs on skeleton decisions (especially auth) — graduate
   them once those land. None may begin before the skeleton milestone ships.
-- **Synthetic corpus design** — the data-hygiene constraint means the pipeline needs
-  synthetic documents that exercise classification and RAG realistically. How to generate
-  and shape them is fog until the pipeline and RAG-corpus decisions land.
+- **Synthetic corpus design** — [graduated 2026-12-11 into
+  tickets/12-synthetic-corpus.md] the pipeline needs synthetic documents that exercise
+  classification and RAG realistically. Ticket 10's Tier-1 corpus seeds the benign side
+  (synthetic articles); this ticket covers the full corpus: org policy/position docs
+  (ticket 11's second corpus), classification-exercising articles, and the attack payload
+  families for the injection suite.
 - **README security-model wording + stranger-clone test** — the final assembly check for
   the destination (what the README must state, and a walkthrough proving a stranger can
   clone-and-run). Graduates into a closing ticket once the skeleton decisions land.
+  The security-model *content* is now decided (tickets 01, 02, 03, 10); this ticket is
+  wording, assembly, and the walkthrough.
 
 ## Out of scope
 
