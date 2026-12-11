@@ -85,6 +85,17 @@ and the security model.
   (`no-retrievable-coverage` / `no-org-position`), no uncited "draft from model
   knowledge" mode.
 
+- [Retrieval → draft → review: the drafter slice](tickets/17-retrieval-draft-review.md) —
+  the product stage shipped: confirmed flags → cited drafts via a toolless
+  env-configured drafter behind datamarking, with task-shaped retrieval (news
+  top 5 + org top 3, exact cosine) behind similarity floors; the citation gate
+  verifies every claimed citation against its chunk (no-verified-citation
+  drafts refused outright — a bug the tests caught in the first cut);
+  refusal states stored as reviewable rows; the previously missing human
+  review act (`POST /flags/{id}/review` confirm/dismiss) shipped in this
+  slice; approval recorded per draft version; nothing sends. Pipeline now
+  end-to-end: ingest → embed → classify → review → draft → approve.
+
 - [Ingestion-to-classification pipeline design and failure modes](tickets/09-pipeline-design.md) —
   five linear stages (ingest → store → chunk+embed → classify → flag) with per-article
   `status` making every stage resumable; one `articles` spine table with unique-URL
