@@ -277,3 +277,10 @@ and the security model.
 - **Any auto-send functionality.** The tool refuses to send; human approval is the product.
 - **Real member, activist or supporter data** in any form — hard constraint, not a preference.
 - **NewsCord integration.** Companion positioning only; no code touches it.
+
+## Ticket 21 decision
+
+Require both news and policy retrieval before drafting. Record missing policy
+as `no-org-position` so reviewers can see what is missing. Give each of the
+three model routes its own LLM rate limit. The limit counts requests, including
+runs with refusals, while retrieval refusals save drafter calls.

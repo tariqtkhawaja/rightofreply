@@ -88,19 +88,19 @@ def _raise_flag(
     tier: str,
     matched_terms: tuple[str, ...],
     supporting_quote: str,
-) -> None:
+) -> int:
     """Insert one flag. The direct-mention quote is mechanically extracted and
     the cause quote is verified by the classifier, so `quote_verified` is TRUE
     on every row this stage writes — a flag never carries unverified evidence.
     The UNIQUE constraint makes a re-run of the same verdict idempotent."""
-    conn.execute(
+    return conn.execute(
         """
         INSERT INTO flags (article_id, tier, matched_terms, supporting_quote, quote_verified)
         VALUES (%s, %s, %s, %s, TRUE)
         ON CONFLICT (article_id, tier, supporting_quote) DO NOTHING
         """,
         (article_id, tier, list(matched_terms), supporting_quote),
-    )
+    ).rowcount
 
 
 def _classify_article(
@@ -125,14 +125,13 @@ def _classify_article(
         # is skipped — no LLM call needed, so direct-mention classification
         # works without a classifier key.
         concerns = True
-        _raise_flag(
+        raised = _raise_flag(
             conn,
             article["id"],
             "direct-mention",
             mention.matched_terms,
             mention.supporting_quote,
         )
-        raised += 1
     else:
         # Tier 2: causes — LLM verdict with a verified supporting quote.
         verdict: CauseVerdict | None = classify_causes(
@@ -140,14 +139,13 @@ def _classify_article(
         )
         if verdict is not None and verdict.concerns:
             concerns = True
-            _raise_flag(
+            raised = _raise_flag(
                 conn,
                 article["id"],
                 "cause",
                 verdict.matched_terms,
                 verdict.supporting_quote,
             )
-            raised += 1
 
     conn.execute(
         """

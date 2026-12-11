@@ -64,12 +64,19 @@ def pending_articles() -> list[dict[str, Any]]:
 def _replace_chunks(
     conn: Connection[dict[str, Any]], article_id: int, headline: str, body_text: str
 ) -> tuple[int, int]:
-    """Delete the article's chunks (embeddings cascade), re-chunk, insert.
+    """Archive cited chunks, delete the rest, re-chunk, insert.
     Returns (chunks_replaced, chunks_created)."""
-    replaced = conn.execute(
-        "SELECT count(*) AS n FROM chunks WHERE article_id = %s", (article_id,)
-    ).fetchone()
-    conn.execute("DELETE FROM chunks WHERE article_id = %s", (article_id,))
+    archived = conn.execute(
+        """
+        UPDATE chunks c SET archived = true
+         WHERE article_id = %s AND NOT archived
+           AND EXISTS (SELECT 1 FROM draft_citations d WHERE d.chunk_id = c.id)
+        """,
+        (article_id,),
+    ).rowcount
+    deleted = conn.execute(
+        "DELETE FROM chunks WHERE article_id = %s AND NOT archived", (article_id,)
+    ).rowcount
     specs = chunk_news_article(headline, body_text)
     for spec in specs:
         conn.execute(
@@ -79,7 +86,7 @@ def _replace_chunks(
             """,
             (article_id, spec.seq, spec.headline, spec.text),
         )
-    return (replaced["n"] if replaced else 0, len(specs))
+    return archived + deleted, len(specs)
 
 
 def run_embed_pending(embedder: Embedder | None = None) -> EmbedRunResult:
@@ -97,7 +104,7 @@ def run_embed_pending(embedder: Embedder | None = None) -> EmbedRunResult:
                 conn, article["id"], article["headline"], article["body_text"]
             )
             rows = conn.execute(
-                "SELECT id, text FROM chunks WHERE article_id = %s ORDER BY seq",
+                "SELECT id, text FROM chunks WHERE article_id = %s AND NOT archived ORDER BY seq",
                 (article["id"],),
             ).fetchall()
             texts = [row["text"] for row in rows]

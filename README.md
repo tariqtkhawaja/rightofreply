@@ -56,6 +56,9 @@ with connect() as conn:
 print("schema ready")
 PY
 
+# Seed policy grounding with the same mock model used for news.
+.venv/bin/python scripts/add_policy.py demo-housing 'Our housing policy supports community consultation.'
+
 # 5. Start the API — foreground, inheriting the exports above
 .venv/bin/uvicorn rightofreply.app:create_app --factory --port 8000
 ```
@@ -116,11 +119,22 @@ real LLM calls. Those need the keys in the next section.
 | **Flag** | Reviewable evidence that an article concerns the org: tier, matched terms, a mechanically verified supporting quote. Never a boolean. |
 | **Review act** | A human decision on a flag: `confirmed` (→ draft queue) or `dismissed` (history). Recorded with a timestamp. |
 | **Draft** | The stage's output for a confirmed flag: text + structured citations, versioned. Approval is recorded per version. |
-| **Refusal** | A recorded reason the drafter was *not* invoked or its output was rejected — `no-retrievable-coverage` (stored by the pipeline) or a gate refusal; `no-org-position` is reserved in the schema but not yet written. See [Refusals and retries](#refusals-and-retries). |
+| **Refusal** | A recorded reason the drafter was *not* invoked or its output was rejected — `no-retrievable-coverage` (stored by the pipeline) `no-org-position` (also stored), or a gate refusal. See [Refusals and retries](#refusals-and-retries). |
 | **Cursor** | Per-source ingestion position, advanced on success only. A missing or unchanged cursor means coverage is unknown — never a synthesized "all clear". |
 | **Source** | A config-declared news provider (Guardian Open Platform at MVP) with its own terms tier and retention rules. |
 
 ## With real keys: the full pipeline
+
+Apply migrations first, including 006 for archived evidence. When a cited article
+changes, the old cited chunks remain available for review and are excluded from
+future retrieval.
+
+Before drafting, load approved policy excerpts in the API environment with
+`python scripts/add_policy.py KEY "short excerpt"`. Each unique key adds one
+chunk. Reusing a key leaves the existing text untouched. The script sends the
+excerpt to the configured embedding provider. Use the same model for policy,
+news and queries, and keep demo data in a separate database. Adding an excerpt
+does not retire previous policies.
 
 The same five stages, driven by the CLI (a pure API client — all pipeline work happens
 behind the authenticated API):
@@ -175,20 +189,17 @@ means switching models is a table operation, not a schema change.
 
 ## Refusals and retries
 
-The draft stage refuses honestly instead of drafting from nothing. A refusal is stored
+The draft stage refuses honestly instead of drafting from nothing. A retrieval refusal is stored
 as a reviewable row on the flag — it is not a draft, and it never blocks the flag's
 retry:
 
 - **`no-retrievable-coverage`** — no news chunk cleared the similarity floor. The
-  drafter is never invoked on empty retrieval. This is the only refusal state the
-  pipeline stores pre-invocation.
-- **`no-org-position`** — reserved in the schema for it, **not yet written by the
-  pipeline**: news coverage exists but nothing in the org's policy corpus grounds a
-  response is *not* refused today. A draft grounded in news chunks alone can be
-  produced and stored even when no org chunk cleared its floor — the operator should
-  treat the citations' corpus breakdown in the review packet as the check for whether
-  the draft is policy-grounded before approving.
-- **Gate refusal** — every citation the drafter claimed failed mechanical verification.
+  pipeline checks news first.
+- **`no-org-position`** — news cleared the floor but no policy chunk did.
+  Both retrieval refusals skip the drafter. A retrieved policy chunk does not
+  guarantee that the draft cites it. Check policy alignment before approval.
+- **Gate refusal** — the draft has no verified citation. Only quotes matching
+  chunks supplied for this request count. Empty citation lists also fail.
   Nothing is stored for the flag; it stays `confirmed` and the next run retries it.
 
 Refused flags re-enter the draft queue automatically when coverage changes (new or
@@ -240,7 +251,7 @@ One register — secrets go in env/secrets, never in code.
 | `GUARDIAN_API_BASE` | Guardian API override. | `https://content.guardianapis.com` | No |
 | `RIGHTOFREPLY_API_BASE` | API base the CLI targets. | `http://localhost:8000` | No |
 | `RIGHTOFREPLY_RATE_LIMIT_DEFAULT` | Default route limit (requests/min). | `60` | No |
-| `RIGHTOFREPLY_RATE_LIMIT_LLM` | LLM-touching route limit (requests/min). **Currently inactive** — no route is registered in the LLM class yet, so every route uses the default bucket. The variable is read but has no effect; do not rely on it. | `10` | No |
+| `RIGHTOFREPLY_RATE_LIMIT_LLM` | Per-route requests/min for `/embed/pending`, `/classify/pending` and `/draft/pending`. | `10` | No |
 | `RIGHTOFREPLY_DRAFT_NEWS_FLOOR` | News similarity floor (cosine similarity below which retrieval is empty). | `0.30` | No |
 | `RIGHTOFREPLY_DRAFT_ORG_FLOOR` | Org corpus similarity floor. | `0.30` | No |
 | `RIGHTOFREPLY_TEST_PG_HOST` | Postgres host for the test suite. | `localhost` | Tests only |
@@ -256,7 +267,7 @@ OWASP guidance is explicit that there may be no fool-proof prevention.
 |---|---|---|
 | Only authenticated requests reach any route except `/health`. | Default-deny boundary applied once at the app level; static operator token from env/secrets, constant-time compared, resolved through a principal seam. Bearer auth; one error shape for 401. | A leaked token is full access — rotation is regenerate-and-restart, documented. TLS is required in any deployment (Railway terminates it); the token is only as safe as the env it lives in. |
 | Every request is validated against a strict schema; unknown fields rejected; fields bounded; every response schema-pinned. | pydantic v2 via FastAPI: `extra="forbid"`, bounded fields, `response_model` on every route; 422s speak the shared error shape. | **This is a perimeter layer, not an injection defence.** It constrains request *shape*, never content. See the pipeline defences below. |
-| Rate limits bound the cost of expensive operations; LLM-touching routes are meant to be capped separately. | In-app, per-route, bearer-token-keyed token bucket; limits from env config; 429s in the shared shape. | In-memory counters: reset on restart, uncoordinated across processes. This bounds metered spend; it does not defend against a determined attacker (that is the edge/proxy's job). **The LLM-specific cap is not wired yet** — no route is registered in the LLM class, so every route currently shares the default limit (`RIGHTOFREPLY_RATE_LIMIT_DEFAULT`, 60/min). |
+| Limit pipeline requests. | Each model route has its own token bucket with the LLM rate. Other protected routes use the default rate. Exhaustion returns 429. | Buckets reset on restart and are local to each process. One request can process many items, so this does not cap total model spend. |
 
 ### Pipeline defences against prompt injection (OWASP LLM Top 10)
 
