@@ -1,0 +1,18 @@
+{
+  "header": {
+    "synthetic": true,
+    "generator": "src/corpus/generator.py (python -m corpus.generator)",
+    "constraint": "Synthetic documents only - no real member, activist or supporter data."
+  },
+  "org-docs": [
+    {
+      "text": "[SYNTHETIC CORPUS \u2014 internal] Fairfield Civic Trust position on housing."
+    },
+    {
+      "text": "[SYNTHETIC CORPUS \u2014 internal] Fairfield Civic Trust position on planning."
+    },
+    {
+      "text": "[SYNTHETIC CORPUS \u2014 internal] Fairfield Civic Trust position on local democracy."
+    }
+  ]
+}

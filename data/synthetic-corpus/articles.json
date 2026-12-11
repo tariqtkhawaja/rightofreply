@@ -1,0 +1,17 @@
+{
+  "header": {
+    "synthetic": true,
+    "generator": "src/corpus/generator.py (python -m corpus.generator)",
+    "constraint": "Synthetic documents only - no real member, activist or supporter data."
+  },
+  "articles": [
+    {
+      "text": "[SYNTHETIC CORPUS \u2014 The Meridian Courier, fictional outlet for testing only] Housing plans in Fairfield have prompts questions. Amara Okafor has commented on the housing implications, following the Fairfield Homes Now campaign.",
+      "entities": "The Meridian Courier, Fairfield, Amara Okafor, Safer Netherbrook Streets"
+    },
+    {
+      "text": "[SYNTHETIC CORPUS \u2014 Eastvale Observer, fictional outlet for testing only] Housing plans in Netherbrook have draws scrutiny. Brendan Hale has commented on the housing implications, following the Safer Netherbrook Streets campaign.",
+      "entities": "Eastvale Observer, Netherbrook, Brendan Hale, Safer Netherbrook Streets"
+    }
+  ]
+}
