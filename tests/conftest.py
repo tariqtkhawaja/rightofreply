@@ -4,10 +4,61 @@ env (no leakage across tests).
 
 from __future__ import annotations
 
+import os
+
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
 OPERATOR_TOKEN = "test-token-1234"  # noqa: S105 - synthetic fixture, not a secret
+
+# CI (ticket 02) always provides the pgvector service container; locally the
+# storage tests skip when no Postgres is reachable.
+TEST_PG_HOST_ENV = "RIGHTOFREPLY_TEST_PG_HOST"
+TEST_DB = "rightofreply_test"
+
+
+def _test_database_url() -> str:
+    host = os.environ.get(TEST_PG_HOST_ENV, "localhost")
+    return f"postgresql://postgres:postgres@{host}:5432/{TEST_DB}"
+
+
+@pytest.fixture(scope="session")
+def database() -> str:
+    """A real Postgres with migrations applied, truncated per test. Skips the
+    test when Postgres is unreachable (local runs without a container)."""
+    url = _test_database_url()
+    host = os.environ.get(TEST_PG_HOST_ENV, "localhost")
+    try:
+        # Connect to the default DB to create the test database, then apply
+        # migrations through the app's own runner.
+        server_url = f"postgresql://postgres:postgres@{host}:5432/postgres"
+        with psycopg.connect(server_url, autocommit=True) as conn:
+            exists = conn.execute(
+                "SELECT 1 FROM pg_database WHERE datname = %s", (TEST_DB,)
+            ).fetchone()
+            if not exists:
+                conn.execute(f'CREATE DATABASE "{TEST_DB}"')
+    except psycopg.OperationalError as exc:
+        pytest.skip(f"Postgres not reachable: {exc}")
+
+    os.environ["RIGHTOFREPLY_DATABASE_URL"] = url
+    from rightofreply.db import connect
+    from rightofreply.migrations import run_migrations
+
+    with connect() as conn:
+        run_migrations(conn)
+    return url
+
+
+@pytest.fixture
+def clean_db(database: str) -> str:
+    """Truncate pipeline tables so each test starts from empty state."""
+    from rightofreply.db import connect
+
+    with connect() as conn:
+        conn.execute("TRUNCATE articles, ingestion_cursors")
+    return database
 
 
 @pytest.fixture(autouse=True)
@@ -15,6 +66,7 @@ def operator_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("RIGHTOFREPLY_OPERATOR_TOKEN", OPERATOR_TOKEN)
     monkeypatch.delenv("RIGHTOFREPLY_RATE_LIMIT_DEFAULT", raising=False)
     monkeypatch.delenv("RIGHTOFREPLY_RATE_LIMIT_LLM", raising=False)
+    monkeypatch.delenv("RIGHTOFREPLY_DATABASE_URL", raising=False)
 
 
 @pytest.fixture

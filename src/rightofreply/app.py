@@ -7,6 +7,7 @@ once here, never per-route.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, Request, Response
@@ -14,9 +15,23 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from rightofreply.auth import AuthResult, authenticate_header
+from rightofreply.db import DatabaseConfigError, fetch_all
 from rightofreply.errors import error_response
+from rightofreply.ingest import SOURCES, run_ingest
 from rightofreply.ratelimit import BucketStore, _limit_for_route
-from rightofreply.schemas import EchoRequest, EchoResponse, HealthResponse, WhoamiResponse
+from rightofreply.request_errors import RequestError, request_error_handler
+from rightofreply.schemas import (
+    ArticleListResponse,
+    ArticleResponse,
+    EchoRequest,
+    EchoResponse,
+    HealthResponse,
+    IngestRunRequest,
+    IngestRunResponse,
+    WhoamiResponse,
+)
+
+logger = logging.getLogger(__name__)
 
 # The explicit public allowlist. Only /health — ticket 01's boundary rule.
 PUBLIC_PATHS = frozenset({"/health"})
@@ -78,5 +93,76 @@ def create_app() -> FastAPI:
     @app.post("/echo", response_model=EchoResponse, tags=["operator"])
     async def echo(body: EchoRequest) -> EchoResponse:
         return EchoResponse(text=body.text)
+
+    # --- Pipeline surface (ticket 09): stage runners behind the API, one
+    # vocabulary, ticket-01 error shape throughout. CLI is a pure client.
+
+    @app.post("/ingest/run", response_model=IngestRunResponse, tags=["pipeline"])
+    async def ingest_run(body: IngestRunRequest) -> IngestRunResponse:
+        if body.source_id not in SOURCES:
+            raise RequestError(422, "unknown_source", "Unknown source id.")
+        result = run_ingest(body.source_id)
+        outcome = result.outcome
+        return IngestRunResponse(
+            source_id=result.source_id,
+            success=result.success,
+            inserted=outcome.inserted if outcome else 0,
+            updated=outcome.updated if outcome else 0,
+            unchanged=outcome.unchanged if outcome else 0,
+            cursor=result.new_cursor,
+        )
+
+    @app.get("/articles", response_model=ArticleListResponse, tags=["pipeline"])
+    async def articles(
+        status: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> ArticleListResponse:
+        if status is not None and status not in {
+            "ingested",
+            "stored",
+            "embedded",
+            "classified",
+            "flagged",
+        }:
+            raise RequestError(422, "unknown_status", "Unknown article status filter.")
+        limit = max(1, min(limit, 200))
+        offset = max(0, offset)
+        # `where` is a fixed constant chosen above, not user input; all values
+        # are parameterized. (bandit S608 silenced for that reason.)
+        where = "WHERE status = %s" if status else ""
+        params: tuple[str | int, ...] = (status,) if status else ()
+        # `where` is a fixed constant chosen above (never user input) and all
+        # values are parameterized — S608 is a false positive here.
+        count_query = f"SELECT count(*) AS n FROM articles {where}"  # noqa: S608
+        list_query = f"""
+            SELECT id, source_id, url, headline, published_at, updated_at,
+                   attribution, status, classified_concerns
+              FROM articles {where}
+             ORDER BY published_at DESC NULLS LAST, id DESC
+             LIMIT %s OFFSET %s
+            """  # noqa: S608
+        total_rows = fetch_all(count_query, params)
+        rows = fetch_all(list_query, params + (limit, offset))
+        return ArticleListResponse(
+            articles=[ArticleResponse(**row) for row in rows],
+            total=total_rows[0]["n"],
+        )
+
+    @app.exception_handler(RequestError)
+    async def request_error_route(request: Request, exc: RequestError) -> JSONResponse:
+        return await request_error_handler(request, exc)
+
+    @app.exception_handler(DatabaseConfigError)
+    async def database_config_error_handler(
+        request: Request, exc: DatabaseConfigError
+    ) -> JSONResponse:
+        # Storage-side misconfiguration is a server problem: shared shape,
+        # honest 500, loud in logs (ticket 09's failure invariant).
+        logger.error("Database misconfiguration: %s", exc)
+        return JSONResponse(
+            status_code=500,
+            content=error_response("storage_unavailable", "Storage is unavailable."),
+        )
 
     return app

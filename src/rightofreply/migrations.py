@@ -8,13 +8,14 @@ invariant as the pipeline (ticket 09): re-running is always safe.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
-from rightofreply.db import connect
+from psycopg import Connection
 
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 
 
-def applied_versions(conn) -> set[int]:
+def applied_versions(conn: Connection[dict[str, Any]]) -> set[int]:
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -24,10 +25,12 @@ def applied_versions(conn) -> set[int]:
         """
     )
     rows = conn.execute("SELECT version FROM schema_migrations").fetchall()
-    return {r["version"] for r in rows}
+    return {int(row["version"]) for row in rows}
 
 
-def run_migrations(conn, migrations_dir: Path = MIGRATIONS_DIR) -> list[int]:
+def run_migrations(
+    conn: Connection[dict[str, Any]], migrations_dir: Path = MIGRATIONS_DIR
+) -> list[int]:
     """Apply every not-yet-applied migration in version order; return versions
     applied this run (empty list when the schema is current)."""
     versions = applied_versions(conn)
