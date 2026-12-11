@@ -39,20 +39,26 @@ curl -H "Authorization: Bearer $RIGHTOFREPLY_OPERATOR_TOKEN" \
 .venv/bin/python -m corpus.generator --check
 ```
 
-### Pipeline: ingest → store (first slice)
+### Pipeline: ingest → embed
 
-The first pipeline stage runs behind the API. With `RIGHTOFREPLY_DATABASE_URL` and
+The pipeline stages run behind the API. With `RIGHTOFREPLY_DATABASE_URL` and
 `GUARDIAN_API_KEY` set:
 
 ```bash
-.venv/bin/python -m rightofreply.cli ingest guardian    # pull + store, success-only cursor
-.venv/bin/python -m rightofreply.cli show-articles      # inspect what was stored
+.venv/bin/python -m rightofreply.cli ingest guardian     # pull + store, success-only cursor
+.venv/bin/python -m rightofreply.cli embed-pending       # chunk + embed stored articles
+.venv/bin/python -m rightofreply.cli show-articles       # inspect what was stored
 ```
 
-Or drive the API directly: `POST /ingest/run` (`{"source_id": "guardian"}`) and
-`GET /articles?status=stored`. Schema ships as versioned SQL migrations applied by
-`rightofreply.migrations`; a failed pull leaves the cursor where it was — coverage
-stays unknown, never a synthesized "all clear". Re-running ingest is always safe.
+Or drive the API directly: `POST /ingest/run` (`{"source_id": "guardian"}`),
+`POST /embed/pending`, and `GET /articles?status=embedded`. Schema ships as versioned
+SQL migrations applied by `rightofreply.migrations`; a failed pull leaves the cursor
+where it was — coverage stays unknown, never a synthesized "all clear". Re-running any
+stage is always safe: ingest dedups by URL, and the embed stage re-chunks only articles
+whose updates reset them to `stored`. Embeddings are `text-embedding-3-small` at full
+1,536 dimensions against any OpenAI-compatible endpoint configured via
+`EMBEDDING_API_BASE` / `EMBEDDING_API_KEY` / `EMBEDDING_MODEL`; per-row model metadata
+means switching models is a table operation, not a schema change.
 
 The synthetic corpus under `data/synthetic-corpus/` is entirely fictional — see
 [Synthetic data](#synthetic-data) below.
