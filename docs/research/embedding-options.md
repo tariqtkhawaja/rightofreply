@@ -1,7 +1,7 @@
 # Embedding model options and pgvector configuration
 
 **Date:** 2026-12-10
-**Ticket:** [05-embedding-options.md](../../.scratch/wayfinder/tickets/05-embedding-options.md) (research; the embedding decision itself lives in 07-embedding-choice.md)
+**Ticket:** embedding model options (research; the embedding decision itself is recorded in the project's decision log)
 **Scope:** Facts gathered from primary provider docs (OpenAI, Voyage, Mistral, pgvector) and managed-Postgres provider docs. No decision is made here.
 
 ---

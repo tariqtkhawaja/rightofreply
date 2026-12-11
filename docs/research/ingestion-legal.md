@@ -1,8 +1,8 @@
 # Ingestion legal and technical constraints: RSS vs scraping
 
 **Date:** 2026-12-10
-**Ticket:** [04-ingestion-legal.md](../../.scratch/wayfinder/tickets/04-ingestion-legal.md)
-**Feeds decision:** [06-source-selection.md](../../.scratch/wayfinder/tickets/07-source-selection.md) (source selection)
+**Ticket:** ingestion legal/technical constraints (research for the source-selection decision)
+**Feeds decision:** source selection
 **Status:** Research note only — the decision is not made here.
 **Caveat:** This is desk research, not legal advice. Anything with material risk (especially anything resold or used commercially at scale) should get a proper legal review.
 
@@ -84,7 +84,7 @@ Application to a right-of-reply drafting assistant:
 
 ## Recommendations to consider
 
-*(for the source-selection decision in [06-source-selection.md](../../.scratch/wayfinder/tickets/07-source-selection.md) — not decided here)*
+*(for the source-selection decision — not decided here)*
 
 1. **Adopt an "RSS-first, scraping-last" source policy.** Ingest via publisher RSS/Atom feeds and sitemaps; do not build an HTML-crawling pipeline for outlets whose robots.txt or ToS prohibit it (currently: BBC, Guardian, Reuters, most large nationals).
 2. **Tier sources by terms:**

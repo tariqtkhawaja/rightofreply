@@ -1,7 +1,7 @@
 # Documentation hosting options and repo visibility
 
 **Date:** 2026-12-11
-**Ticket:** [20-docs-clarity-rewrite.md](../../.scratch/wayfinder/tickets/20-docs-clarity-rewrite.md) follow-up (research; the docs-hosting and visibility decisions themselves stay with Tariq)
+**Ticket:** the docs-hosting and visibility question left open by the docs rewrite (research; the decisions themselves belong to the repository owner)
 **Scope:** Facts gathered from primary vendor docs and pricing pages (GitHub, Netlify, Cloudflare, Vercel, GitLab, Railway, Fly.io, Render, Neon, Supabase) as of 2026-12-11, plus GitHub's own open-source pre-launch guidance. No decision is made here.
 
 ---
@@ -115,7 +115,7 @@ GitHub's own open-source guide, [Starting an Open Source Project](https://openso
 - **TruffleHog** ([github.com/trufflesecurity/trufflehog](https://github.com/trufflesecurity/trufflehog), AGPL-3.0): 800+ detectors with **active credential verification** (attempts a real API login to confirm a found secret is live), scans git, GitHub, filesystem, S3, Docker images, and more; GitHub Action available. ~30k stars.
 - Running one of gitleaks/TruffleHog across the full history before flipping visibility is the standard practice implied by GitHub's checklist wording ("no sensitive materials in the revision history") — the working tree being clean is not sufficient, since deleted-but-historical secrets remain in git objects.
 
-**Internal planning notes:** GitHub's guide does not prescribe a rule for internal docs. The relevant fact from the guide's checklist is that the *revision history, issues, and pull requests* are all in scope for the sensitivity review — anything a public visitor can see (including this repo's `.scratch/wayfinder/` decision log and `docs/research/` notes) should be read with that lens. What ships versus what is excluded is a judgement for the visibility decision, not a fact this note can supply.
+**Internal planning notes:** GitHub's guide does not prescribe a rule for internal docs. The relevant fact from the guide's checklist is that the *revision history, issues, and pull requests* are all in scope for the sensitivity review — anything a public visitor can see should be read with that lens. What ships versus what is excluded is a judgement for the visibility decision, not a fact this note can supply.
 
 ---
 
