@@ -20,23 +20,30 @@ there is no send function anywhere in the code.
 ## The five-minute tour (no API keys needed)
 
 Everything below runs against the committed synthetic corpus — fictional entities only,
-so nothing real is at risk. The only prerequisites are Python 3.12+ and a local
-Postgres with the pgvector extension (e.g. `docker run -d -p 5432:5432 pgvector/pgvector:pg16`).
+so nothing real is at risk. The only prerequisites are Python 3.12+ and Docker.
+
+**Terminal 1** — install, start Postgres, start the mocks, configure the API's
+environment, run the migrations, then start the API (the last command blocks; leave it
+running in this terminal):
 
 ```bash
 # 1. Install
 python -m venv .venv && .venv/bin/pip install '.[dev]'
 
-# 2. Point at Postgres and start the API
-export RIGHTOFREPLY_DATABASE_URL="postgresql://postgres:postgres@localhost:5432/rightofreply"
-export RIGHTOFREPLY_OPERATOR_TOKEN="choose-a-long-random-token"
-.venv/bin/uvicorn rightofreply.app:create_app --factory --port 8000
+# 2. Start Postgres with pgvector. The password and database name must match the
+#    connection string in step 4; wait for readiness before moving on.
+docker run -d --name rightofreply-pg -p 5432:5432 \
+  -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=rightofreply pgvector/pgvector:pg16
+docker exec rightofreply-pg pg_isready -U postgres   # wait: "accepting connections"
 
 # 3. Start the mock LLM providers (deterministic stand-ins for the embedder
 #    and drafter — keyless, no network, committed at scripts/mock_llm.py)
 .venv/bin/python scripts/mock_llm.py &
 
-# 4. Run the pipeline end-to-end with the mock providers
+# 4. Configure the API's environment (database, auth token, and the mock
+#    endpoints the embed/draft stages will call), then apply the schema
+export RIGHTOFREPLY_DATABASE_URL="postgresql://postgres:postgres@localhost:5432/rightofreply"
+export RIGHTOFREPLY_OPERATOR_TOKEN="choose-a-long-random-token"
 export EMBEDDING_API_BASE="http://127.0.0.1:9911"
 export EMBEDDING_API_KEY="mock"
 export DRAFTER_API_BASE="http://127.0.0.1:9911"
@@ -49,14 +56,25 @@ with connect() as conn:
 print("schema ready")
 PY
 
-# 5. See it work
+# 5. Start the API — foreground, inheriting the exports above
+.venv/bin/uvicorn rightofreply.app:create_app --factory --port 8000
+```
+
+**Terminal 2** — a second terminal, because terminal 1 is busy serving the API. The
+seed snippet below writes one synthetic article directly to Postgres and every CLI
+command is a client of the API, so both need the same exports:
+
+```bash
+export RIGHTOFREPLY_DATABASE_URL="postgresql://postgres:postgres@localhost:5432/rightofreply"
+export RIGHTOFREPLY_OPERATOR_TOKEN="choose-a-long-random-token"
+
 curl -s http://localhost:8000/health                       # {"status":"ok"} — public
 curl -s -H "Authorization: Bearer $RIGHTOFREPLY_OPERATOR_TOKEN" \
   http://localhost:8000/whoami                             # {"operator":"operator"}
 ```
 
 From here the pipeline is five stages, each idempotent (re-running any stage is always
-safe). Seed a synthetic article, then walk it through:
+safe) — still in terminal 2. Seed a synthetic article, then walk it through:
 
 ```bash
 .venv/bin/python - <<'PY'
@@ -98,7 +116,7 @@ real LLM calls. Those need the keys in the next section.
 | **Flag** | Reviewable evidence that an article concerns the org: tier, matched terms, a mechanically verified supporting quote. Never a boolean. |
 | **Review act** | A human decision on a flag: `confirmed` (→ draft queue) or `dismissed` (history). Recorded with a timestamp. |
 | **Draft** | The stage's output for a confirmed flag: text + structured citations, versioned. Approval is recorded per version. |
-| **Refusal** | A recorded reason the drafter was *not* invoked or its output was rejected — `no-retrievable-coverage`, `no-org-position`, or a gate refusal. See [Refusals and retries](#refusals-and-retries). |
+| **Refusal** | A recorded reason the drafter was *not* invoked or its output was rejected — `no-retrievable-coverage` (stored by the pipeline) or a gate refusal; `no-org-position` is reserved in the schema but not yet written. See [Refusals and retries](#refusals-and-retries). |
 | **Cursor** | Per-source ingestion position, advanced on success only. A missing or unchanged cursor means coverage is unknown — never a synthesized "all clear". |
 | **Source** | A config-declared news provider (Guardian Open Platform at MVP) with its own terms tier and retention rules. |
 
@@ -108,8 +126,23 @@ The same five stages, driven by the CLI (a pure API client — all pipeline work
 behind the authenticated API):
 
 ```bash
-export GUARDIAN_API_KEY="..."       # https://open-platform.theguardian.com (free, non-commercial)
-export OPENAI_API_KEY="..."         # or any OpenAI-compatible endpoint — see the env register
+# Every stage calls an OpenAI-compatible endpoint through its own seam —
+# embedder, classifier and drafter each read their own *_API_BASE/*_API_KEY
+# (see the [env register](#environment-variables)). One vendor key can be
+# shared across all three:
+export GUARDIAN_API_KEY="..."          # https://open-platform.theguardian.com (free, non-commercial)
+export EMBEDDING_API_BASE="https://api.openai.com/v1"
+export EMBEDDING_API_KEY="sk-..."
+export CLASSIFIER_API_BASE="https://api.openai.com/v1"
+export CLASSIFIER_API_KEY="sk-..."
+export DRAFTER_API_BASE="https://api.openai.com/v1"
+export DRAFTER_API_KEY="sk-..."
+
+# The CLI is a pure API client — it targets the API, so the API must already
+# be running with these same variables in its environment (restart it if it
+# was started without them; env changes never reach a running process):
+export RIGHTOFREPLY_OPERATOR_TOKEN="..."
+export RIGHTOFREPLY_API_BASE="http://localhost:8000"
 .venv/bin/python -m rightofreply.cli ingest guardian      # pull + store, success-only cursor
 .venv/bin/python -m rightofreply.cli embed-pending        # chunk + embed stored articles
 .venv/bin/python -m rightofreply.cli classify-pending     # classify embedded articles
@@ -147,9 +180,14 @@ as a reviewable row on the flag — it is not a draft, and it never blocks the f
 retry:
 
 - **`no-retrievable-coverage`** — no news chunk cleared the similarity floor. The
-  drafter is never invoked on empty retrieval.
-- **`no-org-position`** — news coverage exists, but nothing in the org's policy corpus
-  grounds a response.
+  drafter is never invoked on empty retrieval. This is the only refusal state the
+  pipeline stores pre-invocation.
+- **`no-org-position`** — reserved in the schema for it, **not yet written by the
+  pipeline**: news coverage exists but nothing in the org's policy corpus grounds a
+  response is *not* refused today. A draft grounded in news chunks alone can be
+  produced and stored even when no org chunk cleared its floor — the operator should
+  treat the citations' corpus breakdown in the review packet as the check for whether
+  the draft is policy-grounded before approving.
 - **Gate refusal** — every citation the drafter claimed failed mechanical verification.
   Nothing is stored for the flag; it stays `confirmed` and the next run retries it.
 
@@ -202,7 +240,7 @@ One register — secrets go in env/secrets, never in code.
 | `GUARDIAN_API_BASE` | Guardian API override. | `https://content.guardianapis.com` | No |
 | `RIGHTOFREPLY_API_BASE` | API base the CLI targets. | `http://localhost:8000` | No |
 | `RIGHTOFREPLY_RATE_LIMIT_DEFAULT` | Default route limit (requests/min). | `60` | No |
-| `RIGHTOFREPLY_RATE_LIMIT_LLM` | LLM-touching route limit (requests/min). | `10` | No |
+| `RIGHTOFREPLY_RATE_LIMIT_LLM` | LLM-touching route limit (requests/min). **Currently inactive** — no route is registered in the LLM class yet, so every route uses the default bucket. The variable is read but has no effect; do not rely on it. | `10` | No |
 | `RIGHTOFREPLY_DRAFT_NEWS_FLOOR` | News similarity floor (cosine similarity below which retrieval is empty). | `0.30` | No |
 | `RIGHTOFREPLY_DRAFT_ORG_FLOOR` | Org corpus similarity floor. | `0.30` | No |
 | `RIGHTOFREPLY_TEST_PG_HOST` | Postgres host for the test suite. | `localhost` | Tests only |
@@ -218,7 +256,7 @@ OWASP guidance is explicit that there may be no fool-proof prevention.
 |---|---|---|
 | Only authenticated requests reach any route except `/health`. | Default-deny boundary applied once at the app level; static operator token from env/secrets, constant-time compared, resolved through a principal seam. Bearer auth; one error shape for 401. | A leaked token is full access — rotation is regenerate-and-restart, documented. TLS is required in any deployment (Railway terminates it); the token is only as safe as the env it lives in. |
 | Every request is validated against a strict schema; unknown fields rejected; fields bounded; every response schema-pinned. | pydantic v2 via FastAPI: `extra="forbid"`, bounded fields, `response_model` on every route; 422s speak the shared error shape. | **This is a perimeter layer, not an injection defence.** It constrains request *shape*, never content. See the pipeline defences below. |
-| Rate limits bound the cost of expensive operations; LLM-triggering routes are capped separately. | In-app, per-route, bearer-token-keyed token bucket; limits from env config; 429s in the shared shape. | In-memory counters: reset on restart, uncoordinated across processes. This bounds metered spend; it does not defend against a determined attacker (that is the edge/proxy's job). |
+| Rate limits bound the cost of expensive operations; LLM-touching routes are meant to be capped separately. | In-app, per-route, bearer-token-keyed token bucket; limits from env config; 429s in the shared shape. | In-memory counters: reset on restart, uncoordinated across processes. This bounds metered spend; it does not defend against a determined attacker (that is the edge/proxy's job). **The LLM-specific cap is not wired yet** — no route is registered in the LLM class, so every route currently shares the default limit (`RIGHTOFREPLY_RATE_LIMIT_DEFAULT`, 60/min). |
 
 ### Pipeline defences against prompt injection (OWASP LLM Top 10)
 

@@ -14,10 +14,6 @@ from fastapi import FastAPI, Request
 
 app = FastAPI()
 
-# Chunk texts the drafter may cite verbatim — the citation gate checks the
-# cited_text appears in the chunk, so the mock echoes real text back.
-_CHUNK_TEXTS: dict[int, str] = {}
-
 
 @app.post("/embeddings")
 async def embeddings(request: Request) -> dict[str, object]:
@@ -38,15 +34,20 @@ async def chat_completions(request: Request) -> dict[str, object]:
     payload = await request.json()
     user_prompt = payload["messages"][1]["content"]
 
-    # Harvest chunk ids + texts from the prompt's grounding lines.
+    # Harvest chunk ids + texts from *this* prompt's grounding lines only.
+    # (Process-wide retention would let a draft cite a chunk from an earlier,
+    # unrelated request — and the citation gate checks against the database,
+    # so such a citation could pass verification.)
+    news_texts: dict[int, str] = {}
     for match in re.finditer(r"chunk (\d+) \[(news|org)\] \(datamarked\): (.*)", user_prompt):
-        _CHUNK_TEXTS[int(match.group(1))] = match.group(3)
+        if match.group(2) == "news":
+            news_texts[int(match.group(1))] = match.group(3)
 
-    # The last news chunk mentioned is the one to cite (verbatim, so the
+    # A news chunk from this prompt is the one to cite (verbatim, so the
     # mechanical gate passes). Strip datamark separators for the citation.
-    if _CHUNK_TEXTS:
-        chunk_id = max(_CHUNK_TEXTS)
-        cited = _CHUNK_TEXTS[chunk_id].replace("«»", "")
+    if news_texts:
+        chunk_id = max(news_texts)
+        cited = news_texts[chunk_id].replace("«»", "")
         # The gate matches case-insensitively against the chunk text; cite a
         # short prefix we know is in the chunk (the first 60 chars of the
         # de-datamarked text, stripped of the interleaved marks).
