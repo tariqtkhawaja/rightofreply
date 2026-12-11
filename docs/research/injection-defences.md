@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-10
 **Status:** Research note (input to the injection-defence-strategy decision; the decision itself is not made here)
-**Resolves:** `.scratch/wayfinder/tickets/06-injection-research.md`
+**Resolves:** the injection-research question in the project's decision log (closed; the decision itself is not made here)
 **Context:** rightofreply ingests untrusted news text, sends it to an LLM, and drafts a public
 right-of-reply for human review. The drafter is a headline feature whose security model must be
 documented against the OWASP LLM Top 10.
