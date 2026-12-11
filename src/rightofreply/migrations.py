@@ -37,10 +37,24 @@ def run_migrations(
     files = sorted(migrations_dir.glob("*.sql"))
     applied_now: list[int] = []
     for path in files:
-        version = int(path.stem.split("-", 1)[0])
+        version = _version_of(path)
         if version in versions:
             continue
         conn.execute(path.read_text())
         conn.execute("INSERT INTO schema_migrations (version) VALUES (%s)", (version,))
         applied_now.append(version)
     return applied_now
+
+
+def _version_of(path: Path) -> int:
+    """Leading digits of the filename — `001_*.sql` and `001-*.sql` both work;
+    a migration whose name carries no version is a packaging error, loud."""
+    digits = ""
+    for char in path.stem:
+        if char.isdigit():
+            digits += char
+        else:
+            break
+    if not digits:
+        raise ValueError(f"Migration file has no numeric version prefix: {path.name}")
+    return int(digits)
