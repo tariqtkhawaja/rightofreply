@@ -99,11 +99,14 @@ and the security model.
 - [Refusal rows block their own retry: the pending queue needs an exit](tickets/19-refusal-retry-exit.md) —
   found live testing ticket 17's follow-ups: a refusal row is an unapproved
   draft that can never be approved, so `pending_flags()` skips the refused
-  flag forever and review has no API act to clear it. Preferred shape: the
-  pending query stops counting refusal rows as blocking, retried refusals
-  become new versions, and the idempotence question (does an unchanged-state
-  re-run mint a refusal version every run?) is decided in the ticket before
-  building. Open for the next session.
+  flag forever and review has no API act to clear it. Shipped shape (a):
+  refusal rows no longer count as blocking drafts and the refusal path leaves
+  the flag `confirmed` (a refusal is not a draft — nothing to review); the
+  idempotence guard skips re-minting when the flag's latest post-review row is
+  already a refusal, so a re-confirm (bumping `reviewed_at`, now stamped on
+  every review act) is the retry trigger, while changed coverage retries
+  without one. Refusal history accumulates as reviewable versions. Closed for
+  the next session.
 
 - [NewsCord as a second source + the comparison digest](tickets/18-newscord-source-digest.md) —
   researched, not built: the terms gate is unsettled by any public document

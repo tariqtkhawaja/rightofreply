@@ -229,7 +229,10 @@ def create_app() -> FastAPI:
     async def flag_review(flag_id: int, body: FlagReviewRequest) -> FlagResponse:
         """The human review act (ticket 09): confirm (→ the draft queue) or
         dismiss (recorded as history). A `raised` flag can never become a
-        draft — the human gate is mechanical, not advisory."""
+        draft — the human gate is mechanical, not advisory. Every review act
+        stamps `reviewed_at` — for `confirmed`, that stamp is also the retry
+        trigger for a previously refused flag (ticket 19): the draft queue
+        skips refusals minted since the last review act."""
         rows = fetch_all("SELECT id FROM flags WHERE id = %s", (flag_id,))
         if not rows:
             raise RequestError(404, "not_found", "Resource not found.")
@@ -238,8 +241,7 @@ def create_app() -> FastAPI:
             """
             UPDATE flags
                SET review_state = %s,
-                   reviewed_at = CASE WHEN review_state = 'raised' THEN now()
-                                      ELSE reviewed_at END
+                   reviewed_at = now()
              WHERE id = %s
             RETURNING id, article_id, tier, matched_terms, supporting_quote,
                       quote_verified, review_state, raised_at, reviewed_at

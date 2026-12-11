@@ -1,7 +1,7 @@
 ---
-Status: open
+Status: closed
 Labels: wayfinder:task
-Assignee:
+Assignee: thaura
 Blocked-by: 17-retrieval-draft-review.md
 ---
 # Refusal rows block their own retry: the pending queue needs an exit
@@ -80,3 +80,38 @@ expected here.
 
 Refused flags re-enter the draft queue on the next run; run-idempotence
 holds (unchanged state drafts nothing); refusal history stays reviewable.
+
+## Resolution
+
+Shipped 2026-12-11 (session with Thaura). Shape (a) implemented, with the
+`_advance_flag` question decided the way the ticket leaned:
+
+- **The refusal path leaves the flag `confirmed`.** `_store_refusal` no longer
+  calls `_advance_flag`: a refusal is not a draft, there is nothing to review,
+  and `drafted` would be a lie. The flag staying `confirmed` is also what
+  naturally re-queues it — `pending_flags()` now counts only
+  `refusal_state = 'none'` drafts as blocking
+  (`AND d.refusal_state = 'none'` in the NOT EXISTS).
+- **Idempotence guard, decided:** an unchanged re-run does *not* mint a refusal
+  version every run. `_store_refusal` skips writing when the flag's latest
+  post-review row is already a refusal (`d.created_at >= coalesce(
+  f.reviewed_at, '-infinity')`); a re-confirm bumps `reviewed_at` and is the
+  retry trigger that mints the next version. Verified live: unchanged re-run
+  → `{"refusals": 0}`; re-confirm → next `no-retrievable-coverage` version.
+- **Review endpoint stamps `reviewed_at` on every review act** (previously
+  only the `raised → confirmed` transition stamped it) — the re-confirm retry
+  trigger depends on that stamp.
+- **When coverage changes, no re-confirm is needed**: the refused flag is back
+  in the queue, so a run that finds retrievable coverage drafts v(n+1) next to
+  the refusal history — demonstrated live (v1 refusal → v2 draft, gate
+  verified, approval recorded).
+
+Tests: `test_refused_flag_is_retried_when_coverage_appears`,
+`test_refusal_rerun_with_unchanged_state_mints_nothing`, plus the updated
+`test_no_retrievable_coverage_refusal` asserting the flag stays `confirmed`.
+Full suite green (101), ruff + mypy strict clean. Alternatives (b) and (c)
+rejected per the ticket's analysis.
+
+Demo artifacts: `.scratch/demo/mock_llm.py` (keyless mock embeddings+drafter
+used for the live walkthrough; untracked demo helper, not part of the app).
+
