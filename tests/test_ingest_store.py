@@ -21,14 +21,18 @@ pytestmark = pytest.mark.usefixtures("clean_db")
 T = datetime(2026, 12, 1, 9, 0, 0, tzinfo=UTC)
 
 
-def make_record(url: str = "https://example.test/a", updated: datetime | None = T) -> ArticleRecord:
+def make_record(
+    url: str = "https://example.test/a",
+    updated: datetime | None = T,
+    headline: str = "Test headline",
+) -> ArticleRecord:
     return ArticleRecord(
         source_id="guardian",
         url=url,
         published_at=T,
         updated_at=updated,
         attribution="Test Byline",
-        headline="Test headline",
+        headline=headline,
         body_text="Test body text.",
     )
 

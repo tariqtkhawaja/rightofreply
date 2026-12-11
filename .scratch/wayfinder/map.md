@@ -169,6 +169,16 @@ and the security model.
   pinned model. Honesty is enforced by three CI checks: registry allowlist, visible
   synthetic framing, byte-identical drift guard.
 
+- [Classify + flag: third pipeline slice](tickets/16-classify-flag.md) —
+  shipped ticket 09's session 3: migration 003 `flags` table with review lifecycle
+  (raised → confirmed/dismissed/drafted, reviewed flags survive re-classification);
+  two-tier classification — Tier 1 deterministic name/alias matching (keyless, quote
+  mechanically extracted) and Tier 2 env-configured OpenAI-compatible LLM behind
+  datamarking + task isolation with a mechanical quote-verification gate (fabricated
+  quote = loud rollback); `POST /classify/pending` + `GET /flags` + CLI
+  `classify-pending`/`show-flags` in the fixed vocabulary; per-article transactions,
+  idempotent re-runs, update-reset re-classify.
+
 - [Chunk + embed: second pipeline slice](tickets/15-chunk-embed.md) —
   shipped ticket 09's session 2: migration 002 with `chunks` (corpus discriminator,
   news/org exclusivity, citation metadata on every chunk) and `embeddings`
