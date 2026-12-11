@@ -22,6 +22,7 @@ from rightofreply.db import DatabaseConfigError, fetch_all
 from rightofreply.draft_pipeline import run_draft_pending
 from rightofreply.drafter import DrafterError
 from rightofreply.embed_pipeline import run_embed_pending
+from rightofreply.embedder import EmbeddingError
 from rightofreply.errors import error_response
 from rightofreply.ingest import SOURCES, run_ingest
 from rightofreply.ratelimit import BucketStore, _limit_for_route
@@ -332,12 +333,14 @@ def create_app() -> FastAPI:
         updated = fetch_all(
             """
             UPDATE drafts SET approved_at = now()
-             WHERE id = %s
+             WHERE id = %s AND approved_at IS NULL
             RETURNING id, flag_id, version, text, refusal_state,
                       created_at, approved_at
             """,
             (draft_id,),
         )
+        if not updated:
+            raise RequestError(409, "already_approved", "Draft is already approved.")
         row = updated[0]
         citations = fetch_all(
             """
@@ -367,6 +370,14 @@ def create_app() -> FastAPI:
         return JSONResponse(
             status_code=500,
             content=error_response("storage_unavailable", "Storage is unavailable."),
+        )
+
+    @app.exception_handler(EmbeddingError)
+    async def embedding_error_handler(request: Request, exc: EmbeddingError) -> JSONResponse:
+        logger.error("Embedding failed: %s", exc)
+        return JSONResponse(
+            status_code=500,
+            content=error_response("embedding_unavailable", "Embedding is unavailable."),
         )
 
     @app.exception_handler(ClassifierError)

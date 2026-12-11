@@ -1,5 +1,5 @@
 ---
-Status: open
+Status: done
 Labels: wayfinder:task
 Assignee: thaura
 Blocked-by: 20-docs-clarity-rewrite.md

@@ -96,3 +96,26 @@ class TestRateLimitHTTP:
         assert client.post("/echo", json={"text": "hi"}, headers=auth_headers).status_code == 200
         # /health is never limited.
         assert client.get("/health").status_code == 200
+
+
+def test_llm_routes_have_independent_limits(monkeypatch, auth_headers) -> None:
+    from rightofreply import app
+    from rightofreply.embedder import EmbeddingError
+
+    def unavailable():
+        raise EmbeddingError("offline")
+
+    monkeypatch.setenv("RIGHTOFREPLY_RATE_LIMIT_LLM", "2")
+    client = TestClient(create_app())
+    for stage in ("embed", "classify", "draft"):
+        monkeypatch.setattr(app, f"run_{stage}_pending", unavailable)
+        route = f"/{stage}/pending"
+        for _ in range(2):
+            response = client.post(route, headers=auth_headers)
+            assert response.status_code == 500
+            assert response.json()["error"]["code"] == "embedding_unavailable"
+        response = client.post(route, headers=auth_headers)
+        assert response.status_code == 429
+        assert response.json()["error"]["code"] == "rate_limited"
+    for _ in range(3):
+        assert client.get("/whoami", headers=auth_headers).status_code == 200

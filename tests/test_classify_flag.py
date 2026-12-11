@@ -224,6 +224,7 @@ def test_reclassification_replaces_raised_flags_keeps_reviewed(
     )
     result = run_classify_pending()
     assert result.articles_classified == 1
+    assert result.flags_raised == 0
     assert result.flags_replaced == 0  # confirmed flag is history, not replaced
     flags = fetch_all("SELECT * FROM flags WHERE article_id = %s", (article_id,))
     assert flags is not None and len(flags) == 1
