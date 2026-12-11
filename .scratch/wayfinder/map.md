@@ -96,6 +96,17 @@ and the security model.
   slice; approval recorded per draft version; nothing sends. Pipeline now
   end-to-end: ingest → embed → classify → review → draft → approve.
 
+- [NewsCord as a second source + the comparison digest](tickets/18-newscord-source-digest.md) —
+  researched, not built: the terms gate is unsettled by any public document
+  (site ToS §8 reserves headlines/excerpts/source material to their owners and
+  no API-specific terms exist), so nothing ships until written confirmation
+  from NewsCord; design answers recorded regardless — digest is
+  review-packet-only (never drafter retrieval-enrichment: derived untrusted
+  commentary would add injection surface and break the every-claim-cites
+  gate), stories are stored as metadata with `sources[].url` as match keys
+  and `sources[].text` fetch-time-only pending terms; API surface verified
+  against the live OpenAPI spec.
+
 - [Ingestion-to-classification pipeline design and failure modes](tickets/09-pipeline-design.md) —
   five linear stages (ingest → store → chunk+embed → classify → flag) with per-article
   `status` making every stage resumable; one `articles` spine table with unique-URL
