@@ -351,6 +351,10 @@ byte-identically:
 .venv/bin/mypy
 ```
 
+## License
+
+MIT — see [LICENSE](LICENSE).
+
 ## Repository layout
 
 ```
@@ -359,7 +363,7 @@ src/corpus/           synthetic-corpus generator (registry-checked, deterministi
 data/synthetic-corpus the committed generated corpus
 scripts/mock_llm.py   keyless mock providers for the five-minute tour
 tests/                integration tests against real Postgres+pgvector
-.scratch/wayfinder/   design decisions and their reasoning (map + tickets)
+scripts/mock_llm.py   keyless mock providers for the five-minute tour
+docs/research/        research notes backing design decisions
 ```
 
-Design decisions and their reasoning live in `.scratch/wayfinder/` (map + tickets).
