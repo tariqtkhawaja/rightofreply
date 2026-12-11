@@ -151,17 +151,29 @@ and the security model.
   corpus; no Promptfoo/garak at MVP. README security model: OWASP mapping, lethal-trifecta
   framing, perimeter/pipeline split, honest limitations.
 
+- [Synthetic corpus design](tickets/12-synthetic-corpus.md) — a committed, seeded, keyless
+  generator whose output is also committed (CI drift-guard: regeneration must be
+  byte-identical), anchored on one named synthetic org — **Fairfield Civic Trust** — with
+  every entity drawn from a checked-in `synthetic_world.py` registry (fictional outlets,
+  bylines, towns; no real names possible by construction, since generation fails on any
+  entity outside the registry). Three slices: the org policy/position corpus (ticket 11's
+  second corpus, with near-miss and thin sections exercising similarity floors and the
+  `no-org-position` refusal); ~30 benign classification/RAG articles covering both
+  classification tiers, negatives, near-misses, syndicated-duplicate/update pairs, and a
+  golden-retrieval subset (ticket 08's deferred validation lands here); and the injection
+  suite — ~12 payload families × 3 positions composed combinatorially over benign
+  articles (~1,400–1,500 cases, each payload paired with a deterministic assertion,
+  including datamark forgery and citation-fabrication families specific to tickets 10/11's
+  defences; regression entries harvested from Tier-2 scans land here). Tier-1 per-PR gate
+  runs a ~50–80-case hermetic slice; Tier-2 scheduled scan runs the full matrix on a
+  pinned model. Honesty is enforced by three CI checks: registry allowlist, visible
+  synthetic framing, byte-identical drift guard.
+
 ## Not yet specified
 
 - **Later phases — mapped, not started**: web review dashboard; email/Slack delivery of
   drafts; multi-org support. Each hangs on skeleton decisions (especially auth) — graduate
   them once those land. None may begin before the skeleton milestone ships.
-- **Synthetic corpus design** — [graduated 2026-12-11 into
-  tickets/12-synthetic-corpus.md] the pipeline needs synthetic documents that exercise
-  classification and RAG realistically. Ticket 10's Tier-1 corpus seeds the benign side
-  (synthetic articles); this ticket covers the full corpus: org policy/position docs
-  (ticket 11's second corpus), classification-exercising articles, and the attack payload
-  families for the injection suite.
 - **README security-model wording + stranger-clone test** — the final assembly check for
   the destination (what the README must state, and a walkthrough proving a stranger can
   clone-and-run). Graduates into a closing ticket once the skeleton decisions land.
