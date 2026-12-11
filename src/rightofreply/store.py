@@ -11,6 +11,9 @@ Idempotent by construction — the re-running-is-always-safe invariant:
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
+
+from psycopg import Connection
 
 from rightofreply.db import connect
 from rightofreply.sources.base import ArticleRecord
@@ -29,7 +32,7 @@ class StoreOutcome:
         return self.inserted + self.updated + self.unchanged
 
 
-def store_article(conn, record: ArticleRecord) -> str:
+def store_article(conn: Connection[dict[str, Any]], record: ArticleRecord) -> str:
     """Store one normalized record inside an open transaction. Returns one of
     `inserted` / `updated` / `unchanged`."""
     existing = conn.execute(

@@ -12,9 +12,9 @@ import logging
 from dataclasses import dataclass
 
 from rightofreply.db import connect, fetch_all
-from rightofreply.store import StoreOutcome, store_articles
 from rightofreply.sources.base import Source, SourceFetchError
 from rightofreply.sources.guardian import GUARDIAN_SOURCE, next_cursor
+from rightofreply.store import StoreOutcome, store_articles
 
 logger = logging.getLogger(__name__)
 
@@ -24,8 +24,8 @@ SOURCES: dict[str, Source] = {GUARDIAN_SOURCE.source_id: GUARDIAN_SOURCE}
 @dataclass(frozen=True)
 class IngestResult:
     source_id: str
-    outcome: StoreOutcome | None   # None when the pull itself failed
-    new_cursor: str | None          # cursor after this run
+    outcome: StoreOutcome | None  # None when the pull itself failed
+    new_cursor: str | None  # cursor after this run
     success: bool
 
 
@@ -47,9 +47,7 @@ def run_ingest(source_id: str) -> IngestResult:
     except SourceFetchError:
         # Loud failure; cursor does not move; unknown coverage stays unknown.
         logger.exception("Ingest failed for source %s; cursor stays at %r", source_id, cursor)
-        return IngestResult(
-            source_id=source_id, outcome=None, new_cursor=cursor, success=False
-        )
+        return IngestResult(source_id=source_id, outcome=None, new_cursor=cursor, success=False)
 
     outcome = store_articles(records)
 

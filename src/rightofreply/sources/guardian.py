@@ -11,11 +11,12 @@ SourceFetchError — the runner decides what that means, never the client.
 from __future__ import annotations
 
 import os
-from datetime import date, datetime, timezone
+from datetime import datetime
+from typing import Any
 
 import httpx
 
-from rightofreply.sources.base import ArticleRecord, Source, SourceClient, SourceFetchError
+from rightofreply.sources.base import ArticleRecord, Source, SourceFetchError
 
 API_BASE_ENV = "GUARDIAN_API_BASE"
 API_KEY_ENV = "GUARDIAN_API_KEY"
@@ -29,9 +30,7 @@ _FIELDS = "headline,bodyText,byline,lastModified"
 def _api_key() -> str:
     key = os.environ.get(API_KEY_ENV, "").strip()
     if not key:
-        raise SourceFetchError(
-            f"{API_KEY_ENV} is not set; the Guardian source cannot be pulled."
-        )
+        raise SourceFetchError(f"{API_KEY_ENV} is not set; the Guardian source cannot be pulled.")
     return key
 
 
@@ -90,7 +89,7 @@ class GuardianClient:
             return response
 
     @staticmethod
-    def _to_records(results: list[dict]) -> list[ArticleRecord]:
+    def _to_records(results: list[dict[str, Any]]) -> list[ArticleRecord]:
         records: list[ArticleRecord] = []
         for item in results:
             fields = item.get("fields") or {}
@@ -131,11 +130,12 @@ def next_cursor(records: list[ArticleRecord]) -> str | None:
     """The new cursor value after a successful pull: the date of the newest
     `updated_at` (falling back to `published_at`), so the next pull re-fetches
     anything touched the same day. Guardian `from-date` is date-granular."""
-    stamps = [r.updated_at or r.published_at for r in records if r.updated_at or r.published_at]
+    stamps: list[datetime] = []
+    for record in records:
+        stamp = record.updated_at or record.published_at
+        if stamp is not None:
+            stamps.append(stamp)
     if not stamps:
         return None
     newest = max(stamps)
-    day = newest.date() if newest.tzinfo else newest
-    if isinstance(day, datetime):
-        day = day.date()
-    return day.isoformat()
+    return newest.date().isoformat()

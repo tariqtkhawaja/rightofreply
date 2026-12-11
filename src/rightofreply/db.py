@@ -9,8 +9,9 @@ one vocabulary.
 from __future__ import annotations
 
 import os
-from contextlib import contextmanager
 from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any
 
 import psycopg
 from psycopg import Connection
@@ -34,7 +35,7 @@ def database_url() -> str:
 
 
 @contextmanager
-def connect() -> Iterator[Connection]:
+def connect() -> Iterator[Connection[dict[str, Any]]]:
     """One connection, one transaction, committed on success / rolled back on
     exception. Re-running any stage is always safe — this helper guarantees the
     transactional half of that invariant."""
@@ -43,7 +44,7 @@ def connect() -> Iterator[Connection]:
             yield conn
 
 
-def fetch_all(query: str, params: tuple = ()) -> list[dict]:
+def fetch_all(query: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
     with connect() as conn:
         rows = conn.execute(query, params).fetchall()
     return [dict(r) for r in rows]

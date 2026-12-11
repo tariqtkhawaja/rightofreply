@@ -19,13 +19,13 @@ class Source:
     record: what this source's tier permits is stated here, in one place."""
 
     source_id: str
-    kind: str              # e.g. "api"
-    terms_tier: str        # e.g. "open-platform-non-commercial"
-    attribution: str       # required attribution string
-    cadence: str           # declared-but-unscheduled until ticket 02
+    kind: str  # e.g. "api"
+    terms_tier: str  # e.g. "open-platform-non-commercial"
+    attribution: str  # required attribution string
+    cadence: str  # declared-but-unscheduled until ticket 02
     store_full_text: bool  # retention flag derived from terms tier
     store_url: bool
-    client: "SourceClient"
+    client: SourceClient
 
 
 @dataclass(frozen=True)
