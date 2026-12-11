@@ -1,7 +1,7 @@
 ---
-Status: open
+Status: closed
 Labels: wayfinder:task
-Assignee:
+Assignee: thaura (session 2026-12-11)
 Blocked-by: 16-classify-flag.md, 11-rag-corpus-citations.md, 10-injection-strategy.md
 ---
 # Retrieval → draft → review: the drafter slice
@@ -50,3 +50,42 @@ Scope to decide *within* the session:
 
 Deliverable: from a confirmed flag to an approved, fully cited draft, entirely via
 the CLI, with every defence layer demonstrably in the path.
+
+## Resolution
+
+Resolved 2026-12-11, implemented and demoed in the same session. Shipped:
+
+- **Schema** (`004_drafts.sql`): `drafts` (per-flag versions, refusal_state,
+  approval recorded per version via `approved_at`) + `draft_citations`
+  (structured citation rows with the gate's stored `quote_verified` verdict —
+  review doesn't re-run the gate to trust it).
+- **Drafter seam** (`drafter.py`): `DRAFTER_API_BASE`/`DRAFTER_API_KEY`/
+  `DRAFTER_MODEL` — same env family as the embedder and classifier. Toolless
+  (no tools, no outbound network, no DB writes at draft time); news + org text
+  reach it only datamarked; its JSON output is structurally validated in code.
+- **Draft stage** (`draft_pipeline.py`): task-shaped retrieval (news top 5 +
+  org top 3, exact cosine `<=>`) behind env-configurable similarity floors
+  (`RIGHTOFREPLY_DRAFT_NEWS_FLOOR`/`RIGHTOFREPLY_DRAFT_ORG_FLOOR`, default
+  0.30). The gates, mechanically:
+  - no news retrieval ⇒ refusal row `no-retrievable-coverage`, drafter never
+    invoked ("no retrieval, no draft");
+  - every claimed citation verified against its source chunk (case-insensitive
+    containment); fabricated citations are stored UNVERIFIED for review;
+  - a draft with **no verified citation at all** is refused outright (nothing
+    stored — this closed a real bug the tests caught: the first cut checked
+    "any citation rows" instead of "any verified rows").
+- **Surface**: `POST /flags/{id}/review` (confirmed|dismissed — the human act
+  that was missing: a raised flag could never advance before this slice),
+  `POST /draft/pending`, `GET /drafts` (the review packet), 
+  `POST /drafts/{id}/approve` (409 `already_approved` on re-approve), and CLI
+  `review-flag` / `draft-pending` / `show-drafts` / `approve-draft`. Shared
+  error shape throughout (`drafting_unavailable` 500 handler).
+- **Tests** (`test_draft_stage.py`): real Postgres+pgvector, gates genuinely
+  run (only the network faked at the `httpx` boundary); covers the happy path,
+  fabricated-citation marking, all-failed refusal + rollback, empty-news
+  refusal, idempotent re-run, per-version approval.
+
+Pipeline is now end-to-end: ingest → embed → classify → **review → draft →
+approve**, demonstrated live over the stub upstreams (12 synthetic articles →
+11 flags → 2 confirmed → 2 cited drafts → 1 approved). Nothing sends — there
+is still no send function to approve.
