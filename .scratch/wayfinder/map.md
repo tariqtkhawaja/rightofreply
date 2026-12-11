@@ -35,6 +35,9 @@ and the security model.
   surface (routes, error shapes, naming, vocabulary) as a product with one consistent
   design language, and carry that consistency into any later UI phases (tokens,
   components, shared vocabulary) rather than one-off decisions per feature.
+- Standing direction from Tariq (2026-12-11): all future commits go branch-and-PR —
+  no direct pushes to `main`. Branch, commit, push the branch, open a PR (this puts
+  the four-job CI gate on every change); merge only when CI is green.
 - Tracker conventions: see [README](README.md) in this directory.
 
 ## Decisions so far
@@ -107,6 +110,24 @@ and the security model.
   every review act) is the retry trigger, while changed coverage retries
   without one. Refusal history accumulates as reviewable versions. Closed for
   the next session.
+
+## Open questions
+
+- [The declared safeguards that don't fire: `no-org-position` and the LLM rate-limit class](tickets/21-org-position-refusal-and-llm-rate-limit.md) —
+  found by PR #11's review while closing ticket 20: the schema admits a
+  `no-org-position` refusal the pipeline never stores (news-only drafts go
+  through ungrounded in org policy), and `RIGHTOFREPLY_RATE_LIMIT_LLM` is read
+  but no route is in the LLM class, so every route shares the default 60/min
+  bucket. Both documented honestly as inert by ticket 20's fix; this ticket
+  decides per item — wire it or remove the declaration.
+
+- [Docs: review and rewrite for clarity](tickets/20-docs-clarity-rewrite.md) —
+  the README grew feature-by-feature and is structured for its author, not its
+  readers; needs an audience-first rewrite (evaluator / operator / contributor)
+  with every command verified as written. Includes the hosting/visibility
+  decision: GitHub Pages is free only for public repos; the repo is currently
+  private, so publishing to the website first needs a repo-visibility or
+  external-hosting decision plus a pre-publication check.
 
 - [NewsCord as a second source + the comparison digest](tickets/18-newscord-source-digest.md) —
   researched, not built: the terms gate is unsettled by any public document
