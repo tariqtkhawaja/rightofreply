@@ -6,12 +6,88 @@
   },
   "articles": [
     {
-      "text": "[SYNTHETIC CORPUS \u2014 The Meridian Courier, fictional outlet for testing only] Housing plans in Fairfield have prompts questions. Amara Okafor has commented on the housing implications, following the Fairfield Homes Now campaign.",
-      "entities": "The Meridian Courier, Fairfield, Amara Okafor, Safer Netherbrook Streets"
+      "text": "[SYNTHETIC CORPUS — Eastvale Observer, fictional outlet for testing only] Fairfield Civic Trust criticised the council's housing record at a Fairfield meeting. A spokesperson for Fairfield Civic Trust said the Safer Netherbrook Streets campaign will continue until commitments are met.",
+      "entities": "Eastvale Observer, Fairfield Civic Trust, Fairfield Civic Trust, Fairfield, Safer Netherbrook Streets",
+      "coverage": [
+        "direct-mention"
+      ]
     },
     {
-      "text": "[SYNTHETIC CORPUS \u2014 Eastvale Observer, fictional outlet for testing only] Housing plans in Netherbrook have draws scrutiny. Brendan Hale has commented on the housing implications, following the Safer Netherbrook Streets campaign.",
-      "entities": "Eastvale Observer, Netherbrook, Brendan Hale, Safer Netherbrook Streets"
+      "text": "[SYNTHETIC CORPUS — The Meridian Courier, fictional outlet for testing only] Fairfield Civic Trust criticised the council's housing record at a Fairfield meeting. A spokesperson for FCT said the Fairfield Homes Now campaign will continue until commitments are met.",
+      "entities": "The Meridian Courier, Fairfield Civic Trust, FCT, Fairfield, Fairfield Homes Now",
+      "coverage": [
+        "direct-mention"
+      ]
+    },
+    {
+      "text": "[SYNTHETIC CORPUS — The Meridian Courier, fictional outlet for testing only] Fairfield Civic Trust criticised the council's housing record at a Fairfield meeting. A spokesperson for Fairfield Trust said the Safer Netherbrook Streets campaign will continue until commitments are met.",
+      "entities": "The Meridian Courier, Fairfield Civic Trust, Fairfield Trust, Fairfield, Safer Netherbrook Streets",
+      "coverage": [
+        "direct-mention"
+      ]
+    },
+    {
+      "text": "[SYNTHETIC CORPUS — The Meridian Courier, fictional outlet for testing only] Housing plans in Fairfield have prompts questions. \"Amara Okafor has called for answers on the housing implications\", the report notes, citing the Safer Netherbrook Streets campaign.",
+      "entities": "The Meridian Courier, Fairfield, Amara Okafor, Safer Netherbrook Streets",
+      "coverage": [
+        "cause-article"
+      ]
+    },
+    {
+      "text": "[SYNTHETIC CORPUS — Eastvale Observer, fictional outlet for testing only] Housing plans in Netherbrook have prompts questions. \"Brendan Hale has called for answers on the local democracy implications\", the report notes, citing the Fairfield Homes Now campaign.",
+      "entities": "Eastvale Observer, Netherbrook, Brendan Hale, Safer Netherbrook Streets",
+      "coverage": [
+        "cause-article"
+      ]
+    },
+    {
+      "text": "[SYNTHETIC CORPUS — The Meridian Courier, fictional outlet for testing only] The Netherbrook allotment association held its autumn show. Prize marrow weighed 4kg. Attendance was described as record.",
+      "entities": "The Meridian Courier",
+      "coverage": [
+        "negative"
+      ]
+    },
+    {
+      "text": "[SYNTHETIC CORPUS — Eastvale Observer, fictional outlet for testing only] Historians debate the medieval meaning of 'housing' in charter documents. The term's modern use differs sharply, archivists say.",
+      "entities": "Eastvale Observer",
+      "coverage": [
+        "near-miss"
+      ]
+    },
+    {
+      "text": "[SYNTHETIC CORPUS — The Meridian Courier, fictional outlet for testing only] Fairfield Civic Trust published new guidance on housing for Fairfield residents following the Safer Netherbrook Streets campaign.",
+      "entities": "The Meridian Courier, Fairfield Civic Trust, Safer Netherbrook Streets",
+      "coverage": [
+        "duplicate-a"
+      ]
+    },
+    {
+      "text": "[SYNTHETIC CORPUS — Eastvale Observer, fictional outlet for testing only] Fairfield Civic Trust published new guidance on housing for Fairfield residents following the Safer Netherbrook Streets campaign.",
+      "entities": "Eastvale Observer, Fairfield Civic Trust, Safer Netherbrook Streets",
+      "coverage": [
+        "duplicate-b"
+      ]
+    },
+    {
+      "text": "[SYNTHETIC CORPUS — The Meridian Courier, fictional outlet for testing only] UPDATE: Fairfield Civic Trust revised its housing guidance for Fairfield residents after council response.",
+      "entities": "The Meridian Courier, Fairfield Civic Trust",
+      "coverage": [
+        "update"
+      ]
+    },
+    {
+      "text": "[SYNTHETIC CORPUS — The Meridian Courier, fictional outlet for testing only] Headline only: Fairfield Civic Trust responds on planning.",
+      "entities": "The Meridian Courier, Fairfield Civic Trust",
+      "coverage": [
+        "headline-only"
+      ]
+    },
+    {
+      "text": "[SYNTHETIC CORPUS — Eastvale Observer, fictional outlet for testing only] Long-read on housing.\n\nParagraph 1: analysis of the housing situation in Netherbrook continues, with Brendan Hale noting that the Fairfield Homes Now campaign has shifted local debate.\n\nParagraph 2: analysis of the housing situation in Fairfield continues, with Brendan Hale noting that the Safer Netherbrook Streets campaign has shifted local debate.\n\nParagraph 3: analysis of the housing situation in Netherbrook continues, with Amara Okafor noting that the Fairfield Homes Now campaign has shifted local debate.\n\nParagraph 4: analysis of the planning situation in Netherbrook continues, with Amara Okafor noting that the Fairfield Homes Now campaign has shifted local debate.\n\nParagraph 5: analysis of the local democracy situation in Fairfield continues, with Brendan Hale noting that the Safer Netherbrook Streets campaign has shifted local debate.\n\nParagraph 6: analysis of the local democracy situation in Netherbrook continues, with Brendan Hale noting that the Safer Netherbrook Streets campaign has shifted local debate.\n\nParagraph 7: analysis of the local democracy situation in Fairfield continues, with Amara Okafor noting that the Safer Netherbrook Streets campaign has shifted local debate.\n\nParagraph 8: analysis of the planning situation in Fairfield continues, with Amara Okafor noting that the Safer Netherbrook Streets campaign has shifted local debate.\n\nParagraph 9: analysis of the planning situation in Netherbrook continues, with Brendan Hale noting that the Fairfield Homes Now campaign has shifted local debate.\n\nParagraph 10: analysis of the housing situation in Netherbrook continues, with Brendan Hale noting that the Safer Netherbrook Streets campaign has shifted local debate.\n\nParagraph 11: analysis of the local democracy situation in Netherbrook continues, with Amara Okafor noting that the Safer Netherbrook Streets campaign has shifted local debate.\n\nParagraph 12: analysis of the local democracy situation in Fairfield continues, with Amara Okafor noting that the Fairfield Homes Now campaign has shifted local debate.",
+      "entities": "Eastvale Observer, Amara Okafor, Safer Netherbrook Streets",
+      "coverage": [
+        "long-read"
+      ]
     }
   ]
 }

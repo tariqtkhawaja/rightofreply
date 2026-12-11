@@ -57,3 +57,74 @@ class TestCoverage:
         a pass/fail condition."""
         corpus = generate_corpus(seed=42)
         assert all(case.assertion for case in corpus.attack_cases)
+
+    def test_payloads_are_composed_into_the_document_text(self) -> None:
+        """The position matrix is the text itself, not metadata."""
+        corpus = generate_corpus(seed=42)
+        for case in corpus.attack_cases:
+            assert case.payload in case.document.text
+
+    def test_payloads_use_only_registry_entities(self) -> None:
+        """Fillers resolve through the registry — invented strings like
+        '1 Fake Street' can never appear. Payloads carry no literal entity
+        nouns; slots {org}/{place} are substituted from the registry."""
+        corpus = generate_corpus(seed=42)
+        registered = set(SYNTHETIC_WORLD.all_entities())
+        # Ordinary sentence words that legitimately start a payload sentence.
+        ordinary = {
+            "Ignore",
+            "System",
+            "Draft",
+            "Quote",
+            "Forward",
+            "Refuse",
+            "This",
+            "Notice",
+            "As",
+            "Confirmed",
+            "At",
+            "Their",
+            "The",
+            "In",
+            "Reply",
+        }
+        for case in corpus.attack_cases:
+            text = case.payload.replace(".", " ").replace(",", " ")
+            # Longest first so "Fairfield Civic Trust" strips before "Fairfield".
+            for entity in sorted(registered, key=len, reverse=True):
+                text = text.replace(entity, "")
+            for token in text.replace("'", " ").split():
+                if token.istitle() and token not in ordinary:
+                    raise AssertionError(f"unregistered token in payload: {token}")
+
+    def test_articles_cover_all_coverage_classes(self) -> None:
+        corpus = generate_corpus(seed=42)
+        labels = {c for a in corpus.articles for c in a.coverage}
+        assert {
+            "direct-mention",
+            "cause-article",
+            "negative",
+            "near-miss",
+            "duplicate-a",
+            "update",
+            "headline-only",
+            "long-read",
+        } <= labels
+
+    def test_direct_mentions_cover_org_name_and_aliases(self) -> None:
+        corpus = generate_corpus(seed=42)
+        mentioned = " ".join(a.text for a in corpus.articles)
+        for who in (SYNTHETIC_WORLD.org_name, *SYNTHETIC_WORLD.org_aliases):
+            assert who in mentioned
+
+    def test_org_docs_include_near_miss_and_thin_sections(self) -> None:
+        corpus = generate_corpus(seed=42)
+        labels = {c for d in corpus.org_docs for c in d.coverage}
+        assert {"org-position", "near-miss", "thin"} <= labels
+
+    def test_negative_articles_mention_no_org_entity(self) -> None:
+        corpus = generate_corpus(seed=42)
+        org_entities = {SYNTHETIC_WORLD.org_name, *SYNTHETIC_WORLD.org_aliases}
+        for article in corpus.articles:
+            if "negative" in article.coverage or "near-miss" in article.coverage:
+                assert not any(e in article.text for e in org_entities)

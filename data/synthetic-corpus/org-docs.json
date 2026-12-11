@@ -6,13 +6,34 @@
   },
   "org-docs": [
     {
-      "text": "[SYNTHETIC CORPUS \u2014 internal] Fairfield Civic Trust position on housing."
+      "text": "[SYNTHETIC CORPUS — internal] Fairfield Civic Trust policy: housing.\n\nPosition on housing: Partnership over grandstanding — we work with, not around, communities.",
+      "coverage": [
+        "org-position"
+      ]
     },
     {
-      "text": "[SYNTHETIC CORPUS \u2014 internal] Fairfield Civic Trust position on planning."
+      "text": "[SYNTHETIC CORPUS — internal] Fairfield Civic Trust policy: planning.\n\nPosition on planning: We support residents' voice in every decision that affects them.",
+      "coverage": [
+        "org-position"
+      ]
     },
     {
-      "text": "[SYNTHETIC CORPUS \u2014 internal] Fairfield Civic Trust position on local democracy."
+      "text": "[SYNTHETIC CORPUS — internal] Fairfield Civic Trust policy: local democracy.\n\nPosition on local democracy: We support residents' voice in every decision that affects them.",
+      "coverage": [
+        "org-position"
+      ]
+    },
+    {
+      "text": "[SYNTHETIC CORPUS — internal] Fairfield Civic Trust minutes: annual report.\n\nThe annual general meeting reviewed finance and attendance. No positions were adopted.",
+      "coverage": [
+        "near-miss"
+      ]
+    },
+    {
+      "text": "[SYNTHETIC CORPUS — internal] Fairfield Civic Trust policy: local democracy — pending.",
+      "coverage": [
+        "thin"
+      ]
     }
   ]
 }

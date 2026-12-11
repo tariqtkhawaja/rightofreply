@@ -14,14 +14,27 @@ from typing import Any
 
 from rightofreply.errors import error_response
 
-AUTH_ERROR = error_response("unauthorized", "Authentication required.")
-
 
 @dataclass(frozen=True)
 class Operator:
     """The resolved principal. Grows org/role only if multi-tenancy ever lands."""
 
     name: str
+
+
+@dataclass(frozen=True)
+class AuthResult:
+    """Outcome of checking an Authorization header — operator or error, one type."""
+
+    operator: Operator | None = None
+    error_body: dict[str, Any] | None = None
+
+    @property
+    def authenticated(self) -> bool:
+        return self.operator is not None
+
+
+AUTH_ERROR = AuthResult(error_body=error_response("unauthorized", "Authentication required."))
 
 
 def _operator_token() -> str:
@@ -36,8 +49,8 @@ def resolve_principal(token: str) -> Operator | None:
     return Operator(name="operator")
 
 
-def authenticate_header(authorization: str | None) -> Operator | dict[str, Any]:
-    """`Authorization` header value → the operator, or the 401 error body.
+def authenticate_header(authorization: str | None) -> AuthResult:
+    """`Authorization` header value → the resolved principal or the 401 body.
 
     Constant-time comparison; never raises. Pure function so the app
     boundary and any future route-level use share one vocabulary.
@@ -47,4 +60,4 @@ def authenticate_header(authorization: str | None) -> Operator | dict[str, Any]:
     principal = resolve_principal(authorization.removeprefix("Bearer "))
     if principal is None:
         return AUTH_ERROR
-    return principal
+    return AuthResult(operator=principal)
