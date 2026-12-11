@@ -1,5 +1,5 @@
 ---
-Status: open
+Status: closed
 Labels: wayfinder:task
 Assignee: thaura (session 2026-12-11)
 Blocked-by: 09-pipeline-design.md, 08-embedding-choice.md, 11-rag-corpus-citations.md
@@ -48,4 +48,31 @@ floors / refusal states (drafter slice), any scheduler.
 
 ## Resolution
 
-(appended when resolved)
+Resolved 2026-12-11 (implementation session), same session as ticket 14. Shipped as
+two commits plus a fixture fix; CI green (73 passed against the pgvector container).
+
+- **Migration 002** — `chunks` (corpus CHECK discriminator `news`/`org`; news rows
+  link `article_id`, org rows `document_key`, mutually exclusive by CHECK; seq unique
+  per parent; headline rides on every chunk for citations) + `embeddings`
+  (`vector(1536)`, per-row `model`/`dimensions`/`embedded_at`, keyed by chunk with
+  cascade delete). `CREATE EXTENSION vector` ships in the migration. No vector index,
+  per ticket 08.
+- **Chunker** (`chunking.py`) — headline lead chunk (seq 0) then paragraph-boundary
+  packing ~300–500 words; a paragraph is never split; oversized paragraphs stand
+  alone. Org-document chunking deferred until the drafter slice defines its input
+  shape — the `corpus` discriminator and schema are ready for it.
+- **Embedder** (`embedder.py`) — OpenAI-compatible `/embeddings` behind
+  `EMBEDDING_API_BASE`/`EMBEDDING_API_KEY`/`EMBEDDING_MODEL`; batch order preserved;
+  count mismatch is a loud EmbeddingError.
+- **Runner** (`embed_pipeline.py`) — `POST /embed/pending`: per-article transactions
+  (never half-chunked), chunk replacement on articles reset to `stored` (ticket 09's
+  update semantics carried into this stage), upsert embeddings, advance to
+  `embedded`; embedding failure rolls back and leaves the article `stored`. Idempotent:
+  a re-run chunks+embeds nothing. CLI gains `embed-pending`.
+- **Tests** — deterministic fake embedder (keyword → fixed vector) so pgvector's
+  exact cosine (`<=>`) is exercised for real: chunk boundaries, idempotence,
+  update-reset re-embed, obvious-match retrieval, rollback on failure. Truncate
+  fixture extended for the new FKs.
+
+Out of scope, unchanged: org-corpus chunker body, classify+flag (session 3),
+retrieval routes, similarity floors/refusals, scheduler.

@@ -169,6 +169,16 @@ and the security model.
   pinned model. Honesty is enforced by three CI checks: registry allowlist, visible
   synthetic framing, byte-identical drift guard.
 
+- [Chunk + embed: second pipeline slice](tickets/15-chunk-embed.md) —
+  shipped ticket 09's session 2: migration 002 with `chunks` (corpus discriminator,
+  news/org exclusivity, citation metadata on every chunk) and `embeddings`
+  (vector(1536), per-row model/dimensions — re-embedding is a table operation);
+  structural news chunking (headline lead + paragraph-boundary 300–500 words, no
+  paragraph ever split; org-chunker body deferred to the drafter slice); env-configured
+  OpenAI-compatible embedder; `POST /embed/pending` + CLI `embed-pending` in the fixed
+  vocabulary; per-article transactions, idempotent re-runs, update-reset re-chunk,
+  loud rollback. CI-verified exact-cosine retrieval via a deterministic fake embedder.
+
 - [Guardian ingest → store: first pipeline slice](tickets/14-guardian-ingest-store.md) —
   shipped ticket 09's first session slice: psycopg 3 with per-operation transactional
   `connect()`, minimal versioned-SQL migrations (no alembic at MVP), `articles` spine +
