@@ -113,6 +113,14 @@ and the security model.
 
 ## Open questions
 
+- [The declared safeguards that don't fire: `no-org-position` and the LLM rate-limit class](tickets/21-org-position-refusal-and-llm-rate-limit.md) —
+  found by PR #11's review while closing ticket 20: the schema admits a
+  `no-org-position` refusal the pipeline never stores (news-only drafts go
+  through ungrounded in org policy), and `RIGHTOFREPLY_RATE_LIMIT_LLM` is read
+  but no route is in the LLM class, so every route shares the default 60/min
+  bucket. Both documented honestly as inert by ticket 20's fix; this ticket
+  decides per item — wire it or remove the declaration.
+
 - [Docs: review and rewrite for clarity](tickets/20-docs-clarity-rewrite.md) —
   the README grew feature-by-feature and is structured for its author, not its
   readers; needs an audience-first rewrite (evaluator / operator / contributor)
