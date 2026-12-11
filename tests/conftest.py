@@ -10,6 +10,8 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+from rightofreply.sources.base import ArticleRecord
+
 OPERATOR_TOKEN = "test-token-1234"  # noqa: S105 - synthetic fixture, not a secret
 
 # CI (ticket 02) always provides the pgvector service container; locally the
@@ -81,3 +83,39 @@ def client() -> TestClient:
     from rightofreply.app import create_app
 
     return TestClient(create_app())
+
+
+# --- Guardian client fake --------------------------------------------------
+
+
+class FakeClient:
+    """Fake SourceClient returning canned records; optional failure."""
+
+    def __init__(self, records: list[ArticleRecord], fail: bool = False) -> None:
+        self.records = records
+        self.fail = fail
+        self.calls: list[str | None] = []
+
+    def fetch_since(self, cursor: str | None) -> list[ArticleRecord]:
+        self.calls.append(cursor)
+        if self.fail:
+            from rightofreply.sources.base import SourceFetchError
+
+            raise SourceFetchError("boom")
+        return self.records
+
+
+@pytest.fixture
+def fake_guardian(monkeypatch: pytest.MonkeyPatch) -> FakeClient:
+    """Point the Guardian client at a FakeClient. Class-level patch: Source is
+    a frozen dataclass, so patch the client's method, never the source's
+    field. Returns the FakeClient the test can configure."""
+    from rightofreply.sources import guardian as guardian_mod
+
+    holder = FakeClient([])
+
+    def _fetch_since(self: object, cursor: str | None) -> list[ArticleRecord]:
+        return holder.fetch_since(cursor)
+
+    monkeypatch.setattr(guardian_mod.GuardianClient, "fetch_since", _fetch_since)
+    return holder

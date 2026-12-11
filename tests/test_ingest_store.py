@@ -13,7 +13,7 @@ import pytest
 
 from rightofreply.db import execute_statement, fetch_all
 from rightofreply.ingest import get_cursor, run_ingest
-from rightofreply.sources.base import ArticleRecord, SourceFetchError
+from rightofreply.sources.base import ArticleRecord
 from rightofreply.store import store_articles
 
 pytestmark = pytest.mark.usefixtures("clean_db")
@@ -31,37 +31,6 @@ def make_record(url: str = "https://example.test/a", updated: datetime | None = 
         headline="Test headline",
         body_text="Test body text.",
     )
-
-
-class FakeClient:
-    """Fake SourceClient returning canned records; optional failure."""
-
-    def __init__(self, records: list[ArticleRecord], fail: bool = False) -> None:
-        self.records = records
-        self.fail = fail
-        self.calls: list[str | None] = []
-
-    def fetch_since(self, cursor: str | None) -> list[ArticleRecord]:
-        self.calls.append(cursor)
-        if self.fail:
-            raise SourceFetchError("boom")
-        return self.records
-
-
-@pytest.fixture
-def fake_guardian(monkeypatch: pytest.MonkeyPatch):
-    """Point the Guardian client at a FakeClient. Class-level patch: Source is
-    a frozen dataclass, so patch the client's method, never the source's
-    field. Returns the FakeClient the test can configure."""
-    from rightofreply.sources import guardian as guardian_mod
-
-    holder = FakeClient([])
-
-    def _fetch_since(self: object, cursor: str | None) -> list[ArticleRecord]:
-        return holder.fetch_since(cursor)
-
-    monkeypatch.setattr(guardian_mod.GuardianClient, "fetch_since", _fetch_since)
-    return holder
 
 
 def test_store_inserts_new_url() -> None:
