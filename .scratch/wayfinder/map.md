@@ -174,11 +174,13 @@ and the security model.
 - **Later phases — mapped, not started**: web review dashboard; email/Slack delivery of
   drafts; multi-org support. Each hangs on skeleton decisions (especially auth) — graduate
   them once those land. None may begin before the skeleton milestone ships.
-- **README security-model wording + stranger-clone test** — the final assembly check for
-  the destination (what the README must state, and a walkthrough proving a stranger can
-  clone-and-run). Graduates into a closing ticket once the skeleton decisions land.
-  The security-model *content* is now decided (tickets 01, 02, 03, 10); this ticket is
-  wording, assembly, and the walkthrough.
+- **README security-model wording + stranger-clone test** — [graduated 2026-12-11 into
+  tickets/13-readme-security-model.md] the final assembly check for the destination: the
+  README's structure, security-model wording (claim+mechanism+limitation; the layer stack
+  + OWASP mapping + lethal-trifecta framing + perimeter/pipeline split), what the tool
+  states it refuses to do, and a walkthrough proving a stranger can clone-and-run with
+  their own key and the synthetic corpus. All content decisions are closed (tickets 01,
+  02, 03, 10, 12); this ticket is wording, assembly, and the walkthrough.
 
 ## Out of scope
 
