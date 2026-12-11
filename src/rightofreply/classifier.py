@@ -113,7 +113,7 @@ def _parse_verdict(raw: str) -> dict[str, Any]:
     loud ClassifierError — output is untrusted until validated (ticket 10)."""
     try:
         payload = json.loads(raw)
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, TypeError) as exc:
         raise ClassifierError(f"Classifier returned non-JSON output: {exc}") from exc
     if not isinstance(payload, dict):
         raise ClassifierError("Classifier output is not a JSON object.")
@@ -161,7 +161,7 @@ def classify_causes(
         )
         response.raise_for_status()
         content = response.json()["choices"][0]["message"]["content"]
-    except (httpx.HTTPError, KeyError, IndexError, TypeError) as exc:
+    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
         raise ClassifierError(f"Classifier endpoint failed: {exc}") from exc
 
     payload = _parse_verdict(content)

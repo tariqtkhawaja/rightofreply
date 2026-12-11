@@ -60,12 +60,11 @@ class BucketStore:
         return self._buckets[slot]
 
 
+LLM_ROUTES = frozenset({"/embed/pending", "/classify/pending", "/draft/pending"})
+
+
 def _limit_for_route(path: str) -> RateLimit:
-    """LLM-touching routes get the tight cap (ticket 03); declared here so the
-    split exists before the pipeline routes arrive."""
-    llm_routes: frozenset[str] = frozenset()
-    llm_per_min = int(os.environ.get("RIGHTOFREPLY_RATE_LIMIT_LLM", "10"))
-    if path in llm_routes:
-        return RateLimit(name="llm", per_minute=llm_per_min)
+    if path in LLM_ROUTES:
+        return RateLimit(name="llm", per_minute=int(os.getenv("RIGHTOFREPLY_RATE_LIMIT_LLM", "10")))
     default_per_min = int(os.environ.get("RIGHTOFREPLY_RATE_LIMIT_DEFAULT", "60"))
     return RateLimit(name="default", per_minute=default_per_min)

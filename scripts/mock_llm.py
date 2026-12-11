@@ -35,9 +35,6 @@ async def chat_completions(request: Request) -> dict[str, object]:
     user_prompt = payload["messages"][1]["content"]
 
     # Harvest chunk ids + texts from *this* prompt's grounding lines only.
-    # (Process-wide retention would let a draft cite a chunk from an earlier,
-    # unrelated request — and the citation gate checks against the database,
-    # so such a citation could pass verification.)
     news_texts: dict[int, str] = {}
     for match in re.finditer(r"chunk (\d+) \[(news|org)\] \(datamarked\): (.*)", user_prompt):
         if match.group(2) == "news":
