@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.test_ingest_store import FakeClient, make_record  # noqa: F401
+from tests.test_ingest_store import make_record
 
 
 def test_ingest_run_requires_auth(client) -> None:
