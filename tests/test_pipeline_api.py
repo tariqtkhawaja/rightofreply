@@ -45,49 +45,26 @@ def test_articles_rejects_unknown_status(client, auth_headers) -> None:
     assert response.json()["error"]["code"] == "unknown_status"
 
 
-def test_articles_empty_list(client, auth_headers, monkeypatch) -> None:
-    # No DB configured → honest 500 in the shared shape (ticket 09: failures
-    # say what happened; the route never fabricates an empty success).
+@pytest.mark.usefixtures("clean_db")
+def test_articles_empty_list(client, auth_headers) -> None:
     response = client.get("/articles", headers=auth_headers)
-    assert response.status_code == 500
-    assert response.json()["error"]["code"] == "storage_unavailable"
+    assert response.status_code == 200
+    assert response.json() == {"articles": [], "total": 0}
 
 
 @pytest.mark.usefixtures("clean_db")
-def test_ingest_then_articles_end_to_end(client, auth_headers) -> None:
-    # Seed a successful pull by faking the Guardian client at the source seam.
-    from rightofreply import ingest as ingest_mod
-    from rightofreply.sources import guardian as guardian_mod
-
-    records = [make_record(url="https://example.test/a"), make_record(url="https://example.test/b")]
-
-    class _Wrapper:
-        def fetch_since(self, cursor: str | None) -> list:
-            return records
-
-    monkey_target = guardian_mod.GuardianClient
-    original = monkey_target.fetch_since
-    monkey_target.fetch_since = _Wrapper.fetch_since  # type: ignore[method-assign]
-    try:
-        # ensure the registered source uses a fresh client instance
-        ingest_mod.SOURCES["guardian"] = guardian_mod.GUARDIAN_SOURCE.__class__(
-            source_id=guardian_mod.GUARDIAN_SOURCE.source_id,
-            kind=guardian_mod.GUARDIAN_SOURCE.kind,
-            terms_tier=guardian_mod.GUARDIAN_SOURCE.terms_tier,
-            attribution=guardian_mod.GUARDIAN_SOURCE.attribution,
-            cadence=guardian_mod.GUARDIAN_SOURCE.cadence,
-            store_full_text=guardian_mod.GUARDIAN_SOURCE.store_full_text,
-            store_url=guardian_mod.GUARDIAN_SOURCE.store_url,
-            client=guardian_mod.GuardianClient(),
-        )
-        response = client.post("/ingest/run", json={"source_id": "guardian"}, headers=auth_headers)
-    finally:
-        monkey_target.fetch_since = original  # type: ignore[method-assign]
+def test_ingest_then_articles_end_to_end(client, auth_headers, fake_guardian) -> None:
+    fake_guardian.records = [
+        make_record(url="https://example.test/a"),
+        make_record(url="https://example.test/b"),
+    ]
+    response = client.post("/ingest/run", json={"source_id": "guardian"}, headers=auth_headers)
 
     assert response.status_code == 200
     body = response.json()
     assert body["success"] is True
     assert body["inserted"] == 2
+    assert body["cursor"] == "2026-12-01"
 
     listing = client.get("/articles", headers=auth_headers)
     assert listing.status_code == 200

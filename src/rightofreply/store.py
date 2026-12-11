@@ -88,11 +88,10 @@ def store_article(conn: Connection[dict[str, Any]], record: ArticleRecord) -> st
 
 def store_articles(records: list[ArticleRecord]) -> StoreOutcome:
     """Store a batch in one transaction; the batch is atomic."""
-    outcome = StoreOutcome()
     if not records:
-        return outcome
+        return StoreOutcome()
+    counts = {"inserted": 0, "updated": 0, "unchanged": 0}
     with connect() as conn:
         for record in records:
-            action = store_article(conn, record)
-            setattr(outcome, action, getattr(outcome, action) + 1)
-    return outcome
+            counts[store_article(conn, record)] += 1
+    return StoreOutcome(**counts)

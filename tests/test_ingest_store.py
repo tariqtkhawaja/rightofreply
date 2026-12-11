@@ -50,20 +50,17 @@ class FakeClient:
 
 @pytest.fixture
 def fake_guardian(monkeypatch: pytest.MonkeyPatch):
-    """Swap the guardian source's client for a FakeClient; returns it."""
-    from rightofreply import ingest as ingest_mod
+    """Point the Guardian client at a FakeClient. Class-level patch: Source is
+    a frozen dataclass, so patch the client's method, never the source's
+    field. Returns the FakeClient the test can configure."""
     from rightofreply.sources import guardian as guardian_mod
 
-    holder: FakeClient = FakeClient([])
+    holder = FakeClient([])
 
-    class _ClientWrapper:
-        def fetch_since(self, cursor: str | None) -> list[ArticleRecord]:
-            return holder.fetch_since(cursor)
+    def _fetch_since(self: object, cursor: str | None) -> list[ArticleRecord]:
+        return holder.fetch_since(cursor)
 
-    monkeypatch.setattr(guardian_mod.GuardianClient, "fetch_since", _ClientWrapper.fetch_since)
-    # also the instance on the registered source
-    monkeypatch.setattr(ingest_mod.SOURCES["guardian"], "client", guardian_mod.GuardianClient())
-    holder._instance = ingest_mod.SOURCES["guardian"].client  # type: ignore[attr-defined]
+    monkeypatch.setattr(guardian_mod.GuardianClient, "fetch_since", _fetch_since)
     return holder
 
 
