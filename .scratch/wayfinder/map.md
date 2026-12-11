@@ -71,6 +71,20 @@ and the security model.
   the synthetic corpus (tickets 09/11); idempotent re-embedding pinned as a requirement
   on ticket 09. Thaura recorded as a chat-LLM candidate (it has no embeddings endpoint).
 
+- [RAG corpus design and citation attachment](tickets/11-rag-corpus-citations.md) —
+  two distinct corpora from day one (news chunks = what was said; org policy/position
+  docs = what the org believes, synthetic here but first-class) with a `corpus`
+  discriminator on chunks; structural per-corpus chunking (headline+standfirst,
+  paragraph-boundary ~300–500 words, heading-based sections for org docs) with
+  citation metadata riding on every chunk; task-shaped retrieval (news top ~5 + org
+  top ~3 in parallel, exact cosine, no hybrid/re-ranking at MVP — documented upgrade
+  path); citations as structured data from chunk records with a mechanical validation
+  gate (zero-citation drafts rejected, quoted text verified against chunks, never
+  LLM-typed); "no retrieval, no draft" — mechanical similarity floors, the drafter
+  LLM never invoked on empty retrieval, two distinct refusal states
+  (`no-retrievable-coverage` / `no-org-position`), no uncited "draft from model
+  knowledge" mode.
+
 - [Ingestion-to-classification pipeline design and failure modes](tickets/09-pipeline-design.md) —
   five linear stages (ingest → store → chunk+embed → classify → flag) with per-article
   `status` making every stage resumable; one `articles` spine table with unique-URL
