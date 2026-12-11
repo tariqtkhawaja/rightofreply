@@ -229,7 +229,9 @@ def test_fabricated_citation_is_marked_unverified_and_all_failed_is_refused(
     assert sorted(c["quote_verified"] for c in rows) == [False, True]
 
     # Now the all-failed case on a second flag round: a draft whose every
-    # citation fails verification is refused outright — nothing stored.
+    # citation fails verification is refused outright — nothing is stored for
+    # it, the flag keeps a refusal row, and drafting continues (a fabricated
+    # citation is a per-flag mechanical outcome, not a run-aborting failure).
     with _connect() as conn:
         conn.execute("UPDATE flags SET review_state = 'confirmed' WHERE id = %s", (flag_id,))
         conn.execute("DELETE FROM drafts WHERE flag_id = %s", (flag_id,))
@@ -240,11 +242,134 @@ def test_fabricated_citation_is_marked_unverified_and_all_failed_is_refused(
             {"chunk_id": news_body_chunk_id, "cited_text": "Invented two"},
         ],
     )
-    with pytest.raises(Exception, match="Every citation failed verification"):
-        run_draft_pending(embedder=DeterministicEmbedder())
+    result = run_draft_pending(embedder=DeterministicEmbedder())
+    assert result.drafts_created == 0
+    assert result.refusals == 1
+    # Nothing stored for the refused flag; it stays `confirmed` (the next run
+    # retries it) — the refusal is loud in logs.
     assert fetch_all("SELECT count(*) AS n FROM drafts")[0]["n"] == 0
     flag = fetch_all("SELECT review_state FROM flags WHERE id = %s", (flag_id,))[0]
-    assert flag["review_state"] == "confirmed"  # rolled back, loud
+    assert flag["review_state"] == "confirmed"
+
+
+def test_unknown_chunk_citation_is_stored_unverified(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A fabricated citation (naming a chunk that doesn't exist) is evidence:
+    stored UNVERIFIED for review, never silently dropped."""
+    flag_id = seed_world()
+    _confirm_flag(flag_id)
+    chunk_rows = fetch_all("SELECT id, seq FROM chunks WHERE corpus = 'news' ORDER BY seq")
+    body_chunk_id = next(r["id"] for r in chunk_rows if r["seq"] == 1)
+    _fake_drafter(
+        monkeypatch,
+        [
+            {"chunk_id": 999_999, "cited_text": "Cited from a chunk that isn't there"},
+            {
+                "chunk_id": body_chunk_id,
+                "cited_text": "The council says the Fairfield Civic Trust was consulted",
+            },
+        ],
+    )
+    result = run_draft_pending(embedder=DeterministicEmbedder())
+    # The real citation passes the gate, so the draft stores — with the
+    # fabricated one alongside it, marked UNVERIFIED.
+    assert result.drafts_created == 1
+    assert result.citations_verified == 1
+    rows = fetch_all(
+        """
+        SELECT chunk_id, corpus, cited_text, quote_verified FROM draft_citations
+         WHERE draft_id = (SELECT max(id) FROM drafts) ORDER BY seq
+        """
+    )
+    assert len(rows) == 2
+    fabricated, verified = rows
+    assert fabricated["chunk_id"] is None
+    assert fabricated["corpus"] == "unknown"
+    assert fabricated["quote_verified"] is False
+    assert verified["quote_verified"] is True
+
+
+def test_run_continues_after_gate_refusal(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A flag whose every citation fails verification does not abort the run:
+    the remaining flags still get drafted (the batch-abort was the defect)."""
+    flag_id = seed_world()
+    _confirm_flag(flag_id)
+    # A second flagged article: ingest + confirm another direct-mention flag.
+    store_articles(
+        [
+            ArticleRecord(
+                source_id="guardian",
+                url="https://example.test/mention-2",
+                published_at=T,
+                updated_at=T,
+                attribution="Test Byline",
+                headline="Fairfield Civic Trust faces fresh housing questions",
+                body_text=NEWS_BODY,
+            )
+        ]
+    )
+    _embed_all(DeterministicEmbedder())
+    from rightofreply.classify_pipeline import run_classify_pending
+
+    run_classify_pending()
+    with _connect() as conn:
+        conn.execute(
+            "UPDATE flags SET review_state = 'confirmed', reviewed_at = now()"
+            " WHERE review_state = 'raised'"
+        )
+    flags = fetch_all("SELECT id FROM flags WHERE review_state = 'confirmed' ORDER BY id")
+    assert len(flags) == 2
+    first_flag_id, second_flag_id = int(flags[0]["id"]), int(flags[1]["id"])
+
+    chunk_rows = fetch_all("SELECT id, seq FROM chunks WHERE corpus = 'news' ORDER BY seq")
+    body_chunk_id = next(r["id"] for r in chunk_rows if r["seq"] == 1)
+    real_quote = "The council says the Fairfield Civic Trust was consulted"
+
+    # First flag cites only fabrications (gate refusal); second cites real
+    # text. The run must refuse the first AND draft the second.
+    calls: list[list[dict[str, Any]]] = [
+        [
+            {"chunk_id": body_chunk_id, "cited_text": "Invented A"},
+            {"chunk_id": body_chunk_id, "cited_text": "Invented B"},
+        ],
+        [{"chunk_id": body_chunk_id, "cited_text": real_quote}],
+    ]
+
+    def fake_post(url: str, **kwargs: object) -> object:
+        payload = calls.pop(0)
+
+        class Response:
+            def raise_for_status(self) -> None:
+                return None
+
+            def json(self) -> dict:
+                return {
+                    "choices": [
+                        {
+                            "message": {
+                                "content": json.dumps({"text": "Draft.", "citations": payload})
+                            }
+                        }
+                    ]
+                }
+
+        return Response()
+
+    from rightofreply import drafter as drafter_module
+
+    monkeypatch.setenv("DRAFTER_API_BASE", "http://drafter.test/v1")
+    monkeypatch.setenv("DRAFTER_API_KEY", "test-key")  # noqa: S105 - fixture, not a secret
+    monkeypatch.setattr(drafter_module.httpx, "post", fake_post)
+
+    result = run_draft_pending(embedder=DeterministicEmbedder())
+    assert result.refusals == 1
+    assert result.drafts_created == 1
+    assert fetch_all("SELECT count(*) AS n FROM drafts")[0]["n"] == 1
+    drafted_flag = fetch_all("SELECT review_state FROM flags WHERE id = %s", (second_flag_id,))[0]
+    assert drafted_flag["review_state"] == "drafted"
+    refused_flag = fetch_all("SELECT review_state FROM flags WHERE id = %s", (first_flag_id,))[0]
+    assert refused_flag["review_state"] == "confirmed"
 
 
 def test_no_retrievable_coverage_refusal(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -304,3 +429,31 @@ def test_approval_records_per_version() -> None:
         conn.execute("UPDATE drafts SET approved_at = now() WHERE id = %s", (draft["id"],))
     row = fetch_all("SELECT approved_at FROM drafts WHERE id = %s", (draft["id"],))[0]
     assert row["approved_at"] is not None
+
+
+def test_refusal_row_is_not_approvable() -> None:
+    """A refusal row records why the drafter was never invoked — there is no
+    draft there to approve (422 refusal_not_approvable)."""
+    from fastapi.testclient import TestClient
+
+    from rightofreply.app import create_app
+    from tests.conftest import OPERATOR_TOKEN
+
+    flag_id = seed_world()
+    with _connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO drafts (flag_id, version, text, refusal_state)
+            VALUES (%s, 1, '', 'no-retrievable-coverage')
+            """,
+            (flag_id,),
+        )
+    refusal_id = fetch_all("SELECT id FROM drafts ORDER BY id DESC LIMIT 1")[0]["id"]
+
+    with TestClient(create_app()) as client:
+        response = client.post(
+            f"/drafts/{refusal_id}/approve",
+            headers={"Authorization": f"Bearer {OPERATOR_TOKEN}"},
+        )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "refusal_not_approvable"
