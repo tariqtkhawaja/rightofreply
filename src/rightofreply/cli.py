@@ -58,6 +58,15 @@ def cmd_ingest(args: argparse.Namespace) -> None:
     )
 
 
+def cmd_embed_pending(args: argparse.Namespace) -> None:
+    payload = _request("POST", "/embed/pending")
+    print(
+        f"embedded {payload['articles_chunked']} article(s): "
+        f"{payload['chunks_created']} chunks created, "
+        f"{payload['chunks_replaced']} replaced, {payload['embedded']} embedded"
+    )
+
+
 def cmd_show_articles(args: argparse.Namespace) -> None:
     params = [f"limit={args.limit}"]
     if args.status:
@@ -76,6 +85,9 @@ def main() -> None:
     ingest = sub.add_parser("ingest", help="Run one ingest pull for a source.")
     ingest.add_argument("source", help="Source id, e.g. guardian")
     ingest.set_defaults(func=cmd_ingest)
+
+    embed = sub.add_parser("embed-pending", help="Chunk+embed stored articles.")
+    embed.set_defaults(func=cmd_embed_pending)
 
     show = sub.add_parser("show-articles", help="List ingested articles.")
     show.add_argument("--status", default=None, help="Filter by pipeline status")
