@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
+from typing import Any
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -18,6 +19,8 @@ from rightofreply.auth import AuthResult, authenticate_header
 from rightofreply.classifier import ClassifierError
 from rightofreply.classify_pipeline import run_classify_pending
 from rightofreply.db import DatabaseConfigError, fetch_all
+from rightofreply.draft_pipeline import run_draft_pending
+from rightofreply.drafter import DrafterError
 from rightofreply.embed_pipeline import run_embed_pending
 from rightofreply.errors import error_response
 from rightofreply.ingest import SOURCES, run_ingest
@@ -27,11 +30,16 @@ from rightofreply.schemas import (
     ArticleListResponse,
     ArticleResponse,
     ClassifyRunResponse,
+    DraftCitationResponse,
+    DraftListResponse,
+    DraftResponse,
+    DraftRunResponse,
     EchoRequest,
     EchoResponse,
     EmbedRunResponse,
     FlagListResponse,
     FlagResponse,
+    FlagReviewRequest,
     HealthResponse,
     IngestRunRequest,
     IngestRunResponse,
@@ -217,6 +225,125 @@ def create_app() -> FastAPI:
             total=total_rows[0]["n"],
         )
 
+    @app.post("/flags/{flag_id}/review", response_model=FlagResponse, tags=["pipeline"])
+    async def flag_review(flag_id: int, body: FlagReviewRequest) -> FlagResponse:
+        """The human review act (ticket 09): confirm (→ the draft queue) or
+        dismiss (recorded as history). A `raised` flag can never become a
+        draft — the human gate is mechanical, not advisory."""
+        rows = fetch_all("SELECT id FROM flags WHERE id = %s", (flag_id,))
+        if not rows:
+            raise RequestError(404, "not_found", "Resource not found.")
+        state = body.action
+        updated = fetch_all(
+            """
+            UPDATE flags
+               SET review_state = %s,
+                   reviewed_at = CASE WHEN review_state = 'raised' THEN now()
+                                      ELSE reviewed_at END
+             WHERE id = %s
+            RETURNING id, article_id, tier, matched_terms, supporting_quote,
+                      quote_verified, review_state, raised_at, reviewed_at
+            """,
+            (state, flag_id),
+        )
+        return FlagResponse(**updated[0])
+
+    @app.post("/draft/pending", response_model=DraftRunResponse, tags=["pipeline"])
+    async def draft_pending() -> DraftRunResponse:
+        # The product stage (ticket 17): confirmed flags → cited drafts for
+        # human review. Refusal states record why the drafter was never
+        # invoked. A drafter failure rolls back per flag and surfaces as a
+        # 500 in the shared shape — the flag stays `confirmed`.
+        result = run_draft_pending()
+        return DraftRunResponse(
+            flags_drafted=result.flags_drafted,
+            drafts_created=result.drafts_created,
+            refusals=result.refusals,
+            citations_verified=result.citations_verified,
+        )
+
+    @app.get("/drafts", response_model=DraftListResponse, tags=["pipeline"])
+    async def drafts_endpoint(
+        flag_id: int | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> DraftListResponse:
+        limit = max(1, min(limit, 200))
+        offset = max(0, offset)
+        where = "WHERE d.flag_id = %s" if flag_id is not None else ""
+        params: tuple[int, ...] = (flag_id,) if flag_id is not None else ()
+        count_query = f"SELECT count(*) AS n FROM drafts d {where}"  # noqa: S608
+        list_query = f"""
+            SELECT d.id, d.flag_id, d.version, d.text, d.refusal_state,
+                   d.created_at, d.approved_at
+              FROM drafts d {where}
+             ORDER BY d.created_at DESC, d.id DESC
+             LIMIT %s OFFSET %s
+            """  # noqa: S608
+        total_rows = fetch_all(count_query, params)
+        rows = fetch_all(list_query, params + (limit, offset))
+        draft_ids = [row["id"] for row in rows]
+        by_draft: dict[int, list[dict[str, Any]]] = {}
+        if draft_ids:
+            citations = fetch_all(
+                """
+                SELECT draft_id, seq, chunk_id, corpus, cited_text, quote_verified
+                  FROM draft_citations
+                 WHERE draft_id = ANY(%s)
+                 ORDER BY draft_id, seq
+                """,
+                (draft_ids,),
+            )
+            for citation in citations:
+                by_draft.setdefault(citation["draft_id"], []).append(citation)
+        drafts = [
+            DraftResponse(
+                **row,
+                citations=[
+                    DraftCitationResponse(
+                        **{k: v for k, v in citation.items() if k != "draft_id"}
+                    )
+                    for citation in by_draft.get(row["id"], [])
+                ],
+            )
+            for row in rows
+        ]
+        return DraftListResponse(drafts=drafts, total=total_rows[0]["n"])
+
+    @app.post("/drafts/{draft_id}/approve", response_model=DraftResponse, tags=["pipeline"])
+    async def draft_approve(draft_id: int) -> DraftResponse:
+        """The human approval gate (ticket 10's mitigation 5): approval is
+        the only publication path — and there is no publication path. The
+        act is recorded per draft version, nothing is ever sent."""
+        rows = fetch_all("SELECT id, approved_at FROM drafts WHERE id = %s", (draft_id,))
+        if not rows:
+            raise RequestError(404, "not_found", "Resource not found.")
+        if rows[0]["approved_at"] is not None:
+            raise RequestError(409, "already_approved", "Draft is already approved.")
+        updated = fetch_all(
+            """
+            UPDATE drafts SET approved_at = now()
+             WHERE id = %s
+            RETURNING id, flag_id, version, text, refusal_state,
+                      created_at, approved_at
+            """,
+            (draft_id,),
+        )
+        row = updated[0]
+        citations = fetch_all(
+            """
+            SELECT seq, chunk_id, corpus, cited_text, quote_verified
+              FROM draft_citations
+             WHERE draft_id = %s
+             ORDER BY seq
+            """,
+            (draft_id,),
+        )
+        return DraftResponse(
+            **row,
+            citations=[DraftCitationResponse(**citation) for citation in citations],
+        )
+
     @app.exception_handler(RequestError)
     async def request_error_route(request: Request, exc: RequestError) -> JSONResponse:
         return await request_error_handler(request, exc)
@@ -242,6 +369,17 @@ def create_app() -> FastAPI:
         return JSONResponse(
             status_code=500,
             content=error_response("classification_unavailable", "Classification is unavailable."),
+        )
+
+    @app.exception_handler(DrafterError)
+    async def drafter_error_handler(request: Request, exc: DrafterError) -> JSONResponse:
+        # Drafting failure (endpoint down, citation gate rejected the draft):
+        # shared shape, honest 500, loud in logs. The rolled-back transaction
+        # already left the flag `confirmed` — state says what happened.
+        logger.error("Drafting failed: %s", exc)
+        return JSONResponse(
+            status_code=500,
+            content=error_response("drafting_unavailable", "Drafting is unavailable."),
         )
 
     return app

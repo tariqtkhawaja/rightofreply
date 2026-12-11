@@ -121,3 +121,62 @@ class ArticleListResponse(BaseModel):
 
     articles: list[ArticleResponse]
     total: int
+
+
+# --- Draft surface (ticket 17) -----------------------------------------------
+
+
+class FlagReviewRequest(BaseModel):
+    """Body of POST /flags/{id}/review — the human decision on a flag.
+    `confirmed` moves the flag into the draft queue; `dismissed` records the
+    dismissal as history (ticket 09's review lifecycle)."""
+
+    model_config = {"extra": "forbid"}
+
+    action: str = Field(pattern=r"^(confirmed|dismissed)$")
+
+
+class DraftCitationResponse(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    seq: int
+    chunk_id: int
+    corpus: str
+    cited_text: str
+    quote_verified: bool
+
+
+class DraftResponse(BaseModel):
+    """One draft — the review packet's core. Citations are structured data
+    with the gate's stored verdict; refusal drafts carry the refusal state and
+    no citations. Approval is recorded per version."""
+
+    model_config = {"extra": "forbid"}
+
+    id: int
+    flag_id: int
+    version: int
+    text: str
+    refusal_state: str
+    created_at: datetime
+    approved_at: datetime | None
+    citations: list[DraftCitationResponse]
+
+
+class DraftListResponse(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    drafts: list[DraftResponse]
+    total: int
+
+
+class DraftRunResponse(BaseModel):
+    """Body of POST /draft/pending — what the draft stage did. Counts mirror
+    `DraftRunResult` so the CLI reports the runner's outcome verbatim."""
+
+    model_config = {"extra": "forbid"}
+
+    flags_drafted: int
+    drafts_created: int
+    refusals: int
+    citations_verified: int
