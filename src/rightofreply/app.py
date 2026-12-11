@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse
 
 from rightofreply.auth import AuthResult, authenticate_header
 from rightofreply.db import DatabaseConfigError, fetch_all
+from rightofreply.embed_pipeline import run_embed_pending
 from rightofreply.errors import error_response
 from rightofreply.ingest import SOURCES, run_ingest
 from rightofreply.ratelimit import BucketStore, _limit_for_route
@@ -25,6 +26,7 @@ from rightofreply.schemas import (
     ArticleResponse,
     EchoRequest,
     EchoResponse,
+    EmbedRunResponse,
     HealthResponse,
     IngestRunRequest,
     IngestRunResponse,
@@ -110,6 +112,19 @@ def create_app() -> FastAPI:
             updated=outcome.updated if outcome else 0,
             unchanged=outcome.unchanged if outcome else 0,
             cursor=result.new_cursor,
+        )
+
+    @app.post("/embed/pending", response_model=EmbedRunResponse, tags=["pipeline"])
+    async def embed_pending() -> EmbedRunResponse:
+        # The runner is idempotent (ticket 09's pinned requirement): a re-run
+        # chunks+embeds nothing. Embedding failures roll back per article and
+        # surface as a 500 in the shared shape — the article stays `stored`.
+        result = run_embed_pending()
+        return EmbedRunResponse(
+            articles_chunked=result.articles_chunked,
+            chunks_created=result.chunks_created,
+            chunks_replaced=result.chunks_replaced,
+            embedded=result.embedded,
         )
 
     @app.get("/articles", response_model=ArticleListResponse, tags=["pipeline"])

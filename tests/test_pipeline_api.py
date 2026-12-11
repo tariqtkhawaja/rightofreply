@@ -23,6 +23,12 @@ def test_articles_requires_auth(client) -> None:
     assert response.json()["error"]["code"] == "unauthorized"
 
 
+def test_embed_pending_requires_auth(client) -> None:
+    response = client.post("/embed/pending")
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
 def test_ingest_run_unknown_source_is_shared_shape(client, auth_headers) -> None:
     response = client.post("/ingest/run", json={"source_id": "nope"}, headers=auth_headers)
     assert response.status_code == 422
@@ -75,3 +81,43 @@ def test_ingest_then_articles_end_to_end(client, auth_headers, fake_guardian) ->
         "https://example.test/b",
     }
     assert all(a["status"] == "stored" for a in payload["articles"])
+
+
+@pytest.mark.usefixtures("clean_db")
+def test_embed_pending_end_to_end(
+    client, auth_headers, fake_guardian, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Ingest then embed through the API surface, with the embedder faked so no
+    # key is needed; the cosine assertions live in test_chunk_embed.py.
+    from rightofreply import app as app_module
+    from rightofreply.embed_pipeline import run_embed_pending as real_run
+    from tests.test_chunk_embed import DeterministicEmbedder
+
+    fake_guardian.records = [make_record(url="https://example.test/a")]
+    assert (
+        client.post("/ingest/run", json={"source_id": "guardian"}, headers=auth_headers).status_code
+        == 200
+    )
+
+    # app.py imported the runner by name, so patch its module global.
+    monkeypatch.setattr(
+        app_module,
+        "run_embed_pending",
+        lambda: real_run(DeterministicEmbedder()),  # type: ignore[arg-type]
+    )
+
+    response = client.post("/embed/pending", headers=auth_headers)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["articles_chunked"] == 1
+    assert body["chunks_created"] >= 1
+    assert body["embedded"] == body["chunks_created"]
+
+    listing = client.get("/articles", params={"status": "embedded"}, headers=auth_headers)
+    assert listing.status_code == 200
+    assert listing.json()["total"] == 1
+
+    # Idempotent re-run: nothing new chunked or embedded.
+    rerun = client.post("/embed/pending", headers=auth_headers)
+    assert rerun.status_code == 200
+    assert rerun.json()["articles_chunked"] == 0
