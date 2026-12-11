@@ -169,18 +169,22 @@ and the security model.
   pinned model. Honesty is enforced by three CI checks: registry allowlist, visible
   synthetic framing, byte-identical drift guard.
 
+- [README security-model wording + stranger-clone walkthrough](tickets/13-readme-security-model.md) —
+  became an implementation session: the walkthrough exposed an empty repo, so the
+  skeleton shipped with its README. FastAPI default-deny boundary (public allowlist =
+  /health only), principal seam with constant-time compare, one shared error shape
+  across 401/404/422/429, pydantic v2 strict validation with response_model everywhere,
+  per-route token-bucket rate limiting with env limits; seeded corpus generator with
+  committed output and CI drift guard (three slices, 252 composed attack cases); CI
+  four-job workflow; README security model as claim+mechanism+limitation with
+  perimeter/pipeline split, OWASP mapping, lethal-trifecta framing, no-auto-send as
+  load-bearing. Stranger-clone walkthrough passed end-to-end in a fresh clone.
+
 ## Not yet specified
 
 - **Later phases — mapped, not started**: web review dashboard; email/Slack delivery of
   drafts; multi-org support. Each hangs on skeleton decisions (especially auth) — graduate
   them once those land. None may begin before the skeleton milestone ships.
-- **README security-model wording + stranger-clone test** — [graduated 2026-12-11 into
-  tickets/13-readme-security-model.md] the final assembly check for the destination: the
-  README's structure, security-model wording (claim+mechanism+limitation; the layer stack
-  + OWASP mapping + lethal-trifecta framing + perimeter/pipeline split), what the tool
-  states it refuses to do, and a walkthrough proving a stranger can clone-and-run with
-  their own key and the synthetic corpus. All content decisions are closed (tickets 01,
-  02, 03, 10, 12); this ticket is wording, assembly, and the walkthrough.
 
 ## Out of scope
 
