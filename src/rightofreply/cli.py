@@ -1,7 +1,8 @@
 """CLI — a pure API client (ticket 01's front-door invariant).
 
 Every command goes through the API with the operator token; the CLI never
-touches Postgres or a source directly. Commands: `ingest`, `show-articles`.
+touches Postgres or a source directly. Commands: `ingest`, `embed-pending`,
+`classify-pending`, `show-articles`, `show-flags`.
 """
 
 from __future__ import annotations
@@ -67,6 +68,26 @@ def cmd_embed_pending(args: argparse.Namespace) -> None:
     )
 
 
+def cmd_classify_pending(args: argparse.Namespace) -> None:
+    payload = _request("POST", "/classify/pending")
+    print(
+        f"classified {payload['articles_classified']} article(s): "
+        f"{payload['flags_raised']} flag(s) raised, "
+        f"{payload['flags_replaced']} replaced, {payload['cleared']} cleared"
+    )
+
+
+def cmd_show_flags(args: argparse.Namespace) -> None:
+    params = [f"limit={args.limit}"]
+    if args.review_state:
+        params.append(f"review_state={args.review_state}")
+    payload = _request("GET", f"/flags?{'&'.join(params)}")
+    for flag in payload["flags"]:
+        print(f"[{flag['review_state']}] ({flag['tier']}) {', '.join(flag['matched_terms'])}")
+        print(f'    "{flag["supporting_quote"]}"')
+    print(f"\n{payload['total']} flag(s)")
+
+
 def cmd_show_articles(args: argparse.Namespace) -> None:
     params = [f"limit={args.limit}"]
     if args.status:
@@ -88,6 +109,14 @@ def main() -> None:
 
     embed = sub.add_parser("embed-pending", help="Chunk+embed stored articles.")
     embed.set_defaults(func=cmd_embed_pending)
+
+    classify = sub.add_parser("classify-pending", help="Classify embedded articles.")
+    classify.set_defaults(func=cmd_classify_pending)
+
+    flags = sub.add_parser("show-flags", help="List raised flags.")
+    flags.add_argument("--review-state", default=None, help="Filter by review state")
+    flags.add_argument("--limit", type=int, default=50)
+    flags.set_defaults(func=cmd_show_flags)
 
     show = sub.add_parser("show-articles", help="List ingested articles.")
     show.add_argument("--status", default=None, help="Filter by pipeline status")

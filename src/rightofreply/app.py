@@ -15,6 +15,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from rightofreply.auth import AuthResult, authenticate_header
+from rightofreply.classifier import ClassifierError
+from rightofreply.classify_pipeline import run_classify_pending
 from rightofreply.db import DatabaseConfigError, fetch_all
 from rightofreply.embed_pipeline import run_embed_pending
 from rightofreply.errors import error_response
@@ -24,9 +26,12 @@ from rightofreply.request_errors import RequestError, request_error_handler
 from rightofreply.schemas import (
     ArticleListResponse,
     ArticleResponse,
+    ClassifyRunResponse,
     EchoRequest,
     EchoResponse,
     EmbedRunResponse,
+    FlagListResponse,
+    FlagResponse,
     HealthResponse,
     IngestRunRequest,
     IngestRunResponse,
@@ -164,6 +169,54 @@ def create_app() -> FastAPI:
             total=total_rows[0]["n"],
         )
 
+    @app.post("/classify/pending", response_model=ClassifyRunResponse, tags=["pipeline"])
+    async def classify_pending() -> ClassifyRunResponse:
+        # Tier-1 direct mentions are deterministic; Tier-2 causes call the
+        # configured LLM. Idempotent: a re-run classifies nothing new. A
+        # classification failure rolls back per article and surfaces as a 500
+        # in the shared shape — the article stays `embedded`.
+        result = run_classify_pending()
+        return ClassifyRunResponse(
+            articles_classified=result.articles_classified,
+            flags_raised=result.flags_raised,
+            flags_replaced=result.flags_replaced,
+            cleared=result.cleared,
+        )
+
+    @app.get("/flags", response_model=FlagListResponse, tags=["pipeline"])
+    async def flags_endpoint(
+        review_state: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> FlagListResponse:
+        if review_state is not None and review_state not in {
+            "raised",
+            "confirmed",
+            "dismissed",
+            "drafted",
+        }:
+            raise RequestError(422, "unknown_review_state", "Unknown flag review state filter.")
+        limit = max(1, min(limit, 200))
+        offset = max(0, offset)
+        # `where` is a fixed constant chosen above, not user input; all values
+        # are parameterized. (bandit S608 silenced for that reason.)
+        where = "WHERE review_state = %s" if review_state else ""
+        params: tuple[str | int, ...] = (review_state,) if review_state else ()
+        count_query = f"SELECT count(*) AS n FROM flags {where}"  # noqa: S608
+        list_query = f"""
+            SELECT id, article_id, tier, matched_terms, supporting_quote,
+                   quote_verified, review_state, raised_at, reviewed_at
+              FROM flags {where}
+             ORDER BY raised_at DESC, id DESC
+             LIMIT %s OFFSET %s
+            """  # noqa: S608
+        total_rows = fetch_all(count_query, params)
+        rows = fetch_all(list_query, params + (limit, offset))
+        return FlagListResponse(
+            flags=[FlagResponse(**row) for row in rows],
+            total=total_rows[0]["n"],
+        )
+
     @app.exception_handler(RequestError)
     async def request_error_route(request: Request, exc: RequestError) -> JSONResponse:
         return await request_error_handler(request, exc)
@@ -178,6 +231,17 @@ def create_app() -> FastAPI:
         return JSONResponse(
             status_code=500,
             content=error_response("storage_unavailable", "Storage is unavailable."),
+        )
+
+    @app.exception_handler(ClassifierError)
+    async def classifier_error_handler(request: Request, exc: ClassifierError) -> JSONResponse:
+        # Classification failure (endpoint down, unverifiable quote): shared
+        # shape, honest 500, loud in logs. The rolled-back transaction already
+        # left the article `embedded` — state says what happened.
+        logger.error("Classification failed: %s", exc)
+        return JSONResponse(
+            status_code=500,
+            content=error_response("classification_unavailable", "Classification is unavailable."),
         )
 
     return app

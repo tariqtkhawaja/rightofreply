@@ -39,26 +39,43 @@ curl -H "Authorization: Bearer $RIGHTOFREPLY_OPERATOR_TOKEN" \
 .venv/bin/python -m corpus.generator --check
 ```
 
-### Pipeline: ingest → embed
+### Pipeline: ingest → embed → classify
 
 The pipeline stages run behind the API. With `RIGHTOFREPLY_DATABASE_URL` and
 `GUARDIAN_API_KEY` set:
 
 ```bash
-.venv/bin/python -m rightofreply.cli ingest guardian     # pull + store, success-only cursor
-.venv/bin/python -m rightofreply.cli embed-pending       # chunk + embed stored articles
-.venv/bin/python -m rightofreply.cli show-articles       # inspect what was stored
+.venv/bin/python -m rightofreply.cli ingest guardian      # pull + store, success-only cursor
+.venv/bin/python -m rightofreply.cli embed-pending        # chunk + embed stored articles
+.venv/bin/python -m rightofreply.cli classify-pending     # classify embedded articles, raise flags
+.venv/bin/python -m rightofreply.cli show-articles        # inspect what was stored
+.venv/bin/python -m rightofreply.cli show-flags           # review the evidence trail
 ```
 
 Or drive the API directly: `POST /ingest/run` (`{"source_id": "guardian"}`),
-`POST /embed/pending`, and `GET /articles?status=embedded`. Schema ships as versioned
+`POST /embed/pending`, `POST /classify/pending`, `GET /articles?status=flagged`, and
+`GET /flags`. Schema ships as versioned
 SQL migrations applied by `rightofreply.migrations`; a failed pull leaves the cursor
 where it was — coverage stays unknown, never a synthesized "all clear". Re-running any
-stage is always safe: ingest dedups by URL, and the embed stage re-chunks only articles
-whose updates reset them to `stored`. Embeddings are `text-embedding-3-small` at full
+stage is always safe: ingest dedups by URL, the embed stage re-chunks only articles
+whose updates reset them to `stored`, and the classify stage re-classifies only
+articles whose updates reset them to `embedded` — reviewed flags survive as history,
+unresolved ones are replaced. Embeddings are `text-embedding-3-small` at full
 1,536 dimensions against any OpenAI-compatible endpoint configured via
 `EMBEDDING_API_BASE` / `EMBEDDING_API_KEY` / `EMBEDDING_MODEL`; per-row model metadata
 means switching models is a table operation, not a schema change.
+
+Classification is two-tier (every flag carries reviewable evidence):
+
+- **Tier 1 — direct mentions**: the organisation's name/aliases are matched
+  deterministically over headline + body. No LLM, no key needed; the supporting quote
+  is mechanically extracted from the article.
+- **Tier 2 — causes**: configured cause terms go to an OpenAI-compatible chat endpoint
+  (`CLASSIFIER_API_BASE` / `CLASSIFIER_API_KEY` / `CLASSIFIER_MODEL`). The LLM must
+  quote the article verbatim; the quote is verified mechanically before anything is
+  stored — an unverifiable quote is a loud failure and the article stays `embedded`.
+  Untrusted news text reaches the classifier only behind datamarking + task isolation
+  (see the security model).
 
 The synthetic corpus under `data/synthetic-corpus/` is entirely fictional — see
 [Synthetic data](#synthetic-data) below.

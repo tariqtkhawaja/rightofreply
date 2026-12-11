@@ -62,6 +62,43 @@ class EmbedRunResponse(BaseModel):
     embedded: int
 
 
+class ClassifyRunResponse(BaseModel):
+    """Body of POST /classify/pending — what the classify stage did. Counts
+    mirror `ClassifyRunResult` so the CLI reports the runner's outcome verbatim."""
+
+    model_config = {"extra": "forbid"}
+
+    articles_classified: int
+    flags_raised: int
+    flags_replaced: int
+    cleared: int
+
+
+class FlagResponse(BaseModel):
+    """One raised flag — reviewable evidence, never a boolean. The quote is
+    mechanically verified at raise time (`quote_verified`); review state and
+    timestamps expose ticket 09's review lifecycle."""
+
+    model_config = {"extra": "forbid"}
+
+    id: int
+    article_id: int
+    tier: str
+    matched_terms: list[str]
+    supporting_quote: str
+    quote_verified: bool
+    review_state: str
+    raised_at: datetime
+    reviewed_at: datetime | None
+
+
+class FlagListResponse(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    flags: list[FlagResponse]
+    total: int
+
+
 class ArticleResponse(BaseModel):
     """The article as the API shows it. Pipeline internals (`state_changed_at`
     etc.) stay behind the surface; review-relevant fields are exposed."""
