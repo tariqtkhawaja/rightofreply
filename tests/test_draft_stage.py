@@ -3,7 +3,7 @@ genuinely runs (only the network is faked), refusal states exercised.
 
 Covers: retrieval with similarity floors, verified citations stored as
 structured data, the human review lifecycle (raised → confirmed → drafted →
-approved), zero-citation rejection, unknown-chunk citations dropped,
+approved), zero-citation rejection, unknown-chunk citations marked unverified,
 idempotent re-runs, and the mechanical gates: a draft with every citation
 failed is refused outright; the drafter is never invoked on empty retrieval.
 """
@@ -547,3 +547,52 @@ def test_refusal_row_is_not_approvable() -> None:
         )
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "refusal_not_approvable"
+
+
+def test_policy_floor_refusal_and_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+    flag = seed_world()
+    _confirm_flag(flag)
+    model = DeterministicEmbedder()
+    monkeypatch.delenv("DRAFTER_API_BASE", raising=False)
+    assert run_draft_pending(org_floor=1.1, embedder=model).refusals == 1
+    assert run_draft_pending(org_floor=1.1, embedder=model).refusals == 0
+    assert fetch_all("SELECT refusal_state FROM drafts") == [{"refusal_state": "no-org-position"}]
+    _confirm_flag(flag)
+    org = fetch_all("SELECT id FROM chunks WHERE corpus = 'org'")[0]
+    _fake_drafter(monkeypatch, [{"chunk_id": org["id"], "cited_text": "Partnership"}])
+    assert run_draft_pending(embedder=model).drafts_created == 1
+    assert fetch_all("SELECT version FROM drafts WHERE refusal_state = 'none'") == [{"version": 2}]
+
+
+def test_cited_article_update_preserves_history(monkeypatch, client, auth_headers) -> None:
+    flag = seed_world()
+    _confirm_flag(flag)
+    model = DeterministicEmbedder()
+    body = fetch_all("SELECT id FROM chunks WHERE corpus = 'news' AND seq = 1")[0]
+    quote = "Housing plans in Fairfield"
+    _fake_drafter(monkeypatch, [{"chunk_id": body["id"], "cited_text": quote}])
+    assert run_draft_pending(embedder=model).drafts_created == 1
+    draft = fetch_all("SELECT id FROM drafts")[0]
+    url = f"/drafts/{draft['id']}/approve"
+    assert client.post(url, headers=auth_headers).status_code == 200
+    assert client.post(url, headers=auth_headers).status_code == 409
+    with _connect() as conn:
+        conn.execute("UPDATE articles SET status = 'stored', body_text = 'Revised housing plan'")
+    _embed_all(model)
+    history = fetch_all(
+        """SELECT c.text, c.archived, d.approved_at FROM draft_citations dc
+           JOIN chunks c ON c.id = dc.chunk_id JOIN drafts d ON d.id = dc.draft_id"""
+    )
+    assert history[0]["archived"] and quote in history[0]["text"]
+    assert history[0]["approved_at"] is not None
+    # A real quote from an archived chunk cannot ground another draft.
+    _confirm_flag(flag)
+    result = run_draft_pending(embedder=model)
+    assert result.refusals == 1 and result.drafts_created == 0
+
+
+def test_empty_citations_are_a_per_flag_refusal(monkeypatch) -> None:
+    _confirm_flag(seed_world())
+    _fake_drafter(monkeypatch, [])
+    assert run_draft_pending(embedder=DeterministicEmbedder()).refusals == 1
+    assert not fetch_all("SELECT id FROM drafts")

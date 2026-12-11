@@ -84,7 +84,10 @@ def cmd_show_flags(args: argparse.Namespace) -> None:
         params.append(f"review_state={args.review_state}")
     payload = _request("GET", f"/flags?{'&'.join(params)}")
     for flag in payload["flags"]:
-        print(f"[{flag['review_state']}] ({flag['tier']}) {', '.join(flag['matched_terms'])}")
+        print(
+            f"[{flag['review_state']}] flag {flag['id']} ({flag['tier']}) "
+            f"{', '.join(flag['matched_terms'])}"
+        )
         print(f'    "{flag["supporting_quote"]}"')
     print(f"\n{payload['total']} flag(s)")
 
@@ -127,7 +130,7 @@ def cmd_show_drafts(args: argparse.Namespace) -> None:
         marker = "APPROVED" if draft["approved_at"] else "awaiting review"
         if draft["refusal_state"] != "none":
             print(
-                f"[{marker}] draft {draft['id']} v{draft['version']} "
+                f"[refused] draft {draft['id']} v{draft['version']} "
                 f"(flag {draft['flag_id']}): REFUSAL — {draft['refusal_state']}"
             )
             continue

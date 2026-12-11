@@ -81,7 +81,7 @@ def pending_flags() -> list[dict[str, Any]]:
     is `confirmed` with the refusal as history, so it re-enters the queue on
     the next run. The idempotence guard is the flag's own state: a refusal
     stored since the flag's last review act keeps the flag `confirmed`, and
-    `_refusal_pending` below skips re-minting the same refusal every run —
+    `_store_refusal` below skips re-minting the same refusal every run —
     a re-confirm (which bumps `reviewed_at`) is the retry trigger."""
     return fetch_all(
         """
@@ -121,44 +121,40 @@ def _retrieve(
 ) -> list[dict[str, Any]]:
     """Ticket 11's task-shaped retrieval: exact cosine (no vector index at
     MVP), indexable query form, similarity floor applied mechanically."""
-    return (
-        fetch_all(
-            """
+    return conn.execute(
+        """
         SELECT c.id, c.corpus, c.headline, c.text,
                (e.embedding <=> %s::vector) AS distance
           FROM chunks c
           JOIN embeddings e ON e.chunk_id = c.id
-         WHERE c.corpus = %s
+         WHERE c.corpus = %s AND NOT c.archived
            AND (e.embedding <=> %s::vector) <= %s
-         ORDER BY e.embedding <=> %s::vector
+         ORDER BY e.embedding <=> %s::vector, c.id
          LIMIT %s
         """,
-            (
-                str(query_embedding),
-                corpus,
-                str(query_embedding),
-                1.0 - floor,
-                str(query_embedding),
-                top,
-            ),
-        )
-        or []
-    )
+        (
+            str(query_embedding),
+            corpus,
+            str(query_embedding),
+            1.0 - floor,
+            str(query_embedding),
+            top,
+        ),
+    ).fetchall()
 
 
 def _verify_citations(
-    conn: Connection[dict[str, Any]], output: DraftOutput
+    chunks: list[dict[str, Any]], output: DraftOutput
 ) -> list[tuple[int | None, str, str, bool]]:
     """The citation gate, part 2: every claimed citation is verified against
     the actual chunk — the cited text must appear in that chunk. Returns
     (chunk_id, corpus, cited_text, verified) rows; a fabricated citation (the
-    chunk it names doesn't exist) is stored UNVERIFIED so review sees it —
+    chunk it names wasn't retrieved) is stored UNVERIFIED so review sees it —
     a fabricated citation is evidence, not noise to drop."""
     rows: list[tuple[int | None, str, str, bool]] = []
+    by_id = {chunk["id"]: chunk for chunk in chunks}
     for citation in output.citations:
-        chunk = conn.execute(
-            "SELECT corpus, text FROM chunks WHERE id = %s", (citation.chunk_id,)
-        ).fetchone()
+        chunk = by_id.get(citation.chunk_id)
         if chunk is None:
             logger.error("Drafter cited unknown chunk %s — storing UNVERIFIED.", citation.chunk_id)
             rows.append((None, "unknown", citation.cited_text, False))
@@ -199,7 +195,7 @@ def _store_refusal(conn: Connection[dict[str, Any]], flag_id: int, refusal_state
         """,
         (flag_id,),
     ).fetchone()
-    if row is not None and row["refusal_state"] != "none":
+    if row is not None and row["refusal_state"] == refusal_state:
         # Latest post-review row is already a refusal — unchanged state, the
         # re-run records nothing new. The refusal history stays reviewable.
         return False
@@ -243,8 +239,9 @@ def _draft_flag(
     news = _retrieve(conn, query_embedding, "news", NEWS_TOP, news_floor)
     org = _retrieve(conn, query_embedding, "org", ORG_TOP, org_floor)
 
-    if not news:
-        if _store_refusal(conn, flag["id"], "no-retrievable-coverage"):
+    if not news or not org:
+        reason = "no-org-position" if news else "no-retrievable-coverage"
+        if _store_refusal(conn, flag["id"], reason):
             acc.refusals += 1
         return
 
@@ -254,7 +251,7 @@ def _draft_flag(
         flag["supporting_quote"],
         [(chunk["corpus"], chunk["id"], chunk["text"]) for chunk in news + org],
     )
-    citation_rows = _verify_citations(conn, output)
+    citation_rows = _verify_citations(news + org, output)
     if not any(row[3] for row in citation_rows):
         # The mechanical gate: a draft with no *verified* citation is rejected
         # outright — nothing is stored (ticket 11: zero-citation drafts are
