@@ -300,9 +300,7 @@ def create_app() -> FastAPI:
             DraftResponse(
                 **row,
                 citations=[
-                    DraftCitationResponse(
-                        **{k: v for k, v in citation.items() if k != "draft_id"}
-                    )
+                    DraftCitationResponse(**{k: v for k, v in citation.items() if k != "draft_id"})
                     for citation in by_draft.get(row["id"], [])
                 ],
             )
