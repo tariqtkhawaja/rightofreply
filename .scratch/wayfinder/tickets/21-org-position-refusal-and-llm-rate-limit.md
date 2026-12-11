@@ -1,5 +1,5 @@
 ---
-Status: done
+Status: closed
 Labels: wayfinder:task
 Assignee: thaura
 Blocked-by: 20-docs-clarity-rewrite.md
@@ -106,3 +106,35 @@ No declared-but-inert safeguards remain: every refusal state in the schema is
 written by the pipeline or removed from it, and every rate-limit variable in
 the register has an effect. The security model's perimeter table is true as
 stated.
+
+## Resolution
+
+Shipped in PR #12 (merged 2026-12-11), both gaps resolved with option (a) —
+wire the safeguard:
+
+- **Gap 1 (a)**: `_draft_flag` retrieves news and org independently and refuses
+  before invoking the drafter when either is empty — `no-retrievable-coverage`
+  when news is empty, `no-org-position` when news cleared the floor but no org
+  chunk did. Both ride ticket 19's refusal machinery unchanged (flag stays
+  `confirmed`, idempotence guard on unchanged state, re-confirm or changed
+  coverage retries).
+- **Prerequisite found during implementation**: preserving `no-org-position`
+  as a live refusal made cited-evidence preservation mandatory — migration 006
+  adds `chunks.archived`; re-embedding an updated article archives cited chunks
+  (excluded from future retrieval) instead of deleting them, so approved drafts
+  keep their evidence. Citation verification is scoped to the chunks supplied
+  for the request, closing the cross-request citation hole.
+- **Gap 2 (a)**: `LLM_ROUTES` enumerates `/embed/pending`, `/classify/pending`
+  and `/draft/pending`; each gets its own token bucket at
+  `RIGHTOFREPLY_RATE_LIMIT_LLM` (default 10/min). Bucket keying on
+  (route, token, limit) makes a limit change a new bucket after restart.
+- **Interaction sentence (as the ticket asked)**: refusals mean fewer drafter
+  invocations, not more; the LLM cap counts requests — including refusal-only
+  runs — so the two safeguards bound different things and do not conflict.
+- **Docs updated in the same PR**: ticket 20's honest "not wired" language was
+  superseded; stale honesty did not survive the wiring change.
+- **Verification**: 105 tests (new: policy-floor refusal + retry, archived
+  evidence history, per-flag empty-citation refusal, per-route LLM 429),
+  ruff + strict mypy + corpus drift clean, README demo re-run on a fresh DB
+  with mock providers. Local gate-refusal note: it remains the one
+  refusal-shaped outcome with no reviewable row (unchanged by this ticket).

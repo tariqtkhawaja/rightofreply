@@ -111,23 +111,26 @@ and the security model.
   without one. Refusal history accumulates as reviewable versions. Closed for
   the next session.
 
+- [The declared safeguards that don't fire: `no-org-position` and the LLM rate-limit class](tickets/21-org-position-refusal-and-llm-rate-limit.md) —
+  both wired (option (a) each), shipped as PR #12: `_draft_flag` now refuses
+  when either retrieval is empty — `no-org-position` when news cleared its
+  floor but no org chunk did — via ticket 19's machinery; migration 006 adds
+  `chunks.archived` so re-embedding an updated article preserves cited evidence
+  (archived chunks leave retrieval), and citation verification is scoped to the
+  chunks supplied per request; `LLM_ROUTES` puts the three pipeline routes in
+  their own bucket class at `RIGHTOFREPLY_RATE_LIMIT_LLM`. Refusals reduce
+  drafter calls; the cap counts requests — the two safeguards bound different
+  things. Ticket 20's "not wired" honesty language superseded in the same PR.
+
 ## Open questions
 
-- [The declared safeguards that don't fire: `no-org-position` and the LLM rate-limit class](tickets/21-org-position-refusal-and-llm-rate-limit.md) —
-  found by PR #11's review while closing ticket 20: the schema admits a
-  `no-org-position` refusal the pipeline never stores (news-only drafts go
-  through ungrounded in org policy), and `RIGHTOFREPLY_RATE_LIMIT_LLM` is read
-  but no route is in the LLM class, so every route shares the default 60/min
-  bucket. Both documented honestly as inert by ticket 20's fix; this ticket
-  decides per item — wire it or remove the declaration.
-
-- [Docs: review and rewrite for clarity](tickets/20-docs-clarity-rewrite.md) —
-  the README grew feature-by-feature and is structured for its author, not its
-  readers; needs an audience-first rewrite (evaluator / operator / contributor)
-  with every command verified as written. Includes the hosting/visibility
-  decision: GitHub Pages is free only for public repos; the repo is currently
-  private, so publishing to the website first needs a repo-visibility or
-  external-hosting decision plus a pre-publication check.
+- [Docs: where do they live, and does the repo go public?](tickets/20-docs-clarity-rewrite.md) —
+  the rewrite itself shipped (PR #11); the hosting/visibility decision it could
+  not make remains: GitHub Pages is free only for public repos; the repo is
+  currently private, so publishing to the website first needs a repo-visibility
+  or external-hosting decision (Netlify/CF Pages can host public docs from a
+  private repo) plus a pre-publication check (secrets scan, synthetic-data
+  re-verification, whether `.scratch/wayfinder/` ships).
 
 - [NewsCord as a second source + the comparison digest](tickets/18-newscord-source-digest.md) —
   researched, not built: the terms gate is unsettled by any public document
@@ -278,9 +281,3 @@ and the security model.
 - **Real member, activist or supporter data** in any form — hard constraint, not a preference.
 - **NewsCord integration.** Companion positioning only; no code touches it.
 
-## Ticket 21 decision
-
-Require both news and policy retrieval before drafting. Record missing policy
-as `no-org-position` so reviewers can see what is missing. Give each of the
-three model routes its own LLM rate limit. The limit counts requests, including
-runs with refusals, while retrieval refusals save drafter calls.
