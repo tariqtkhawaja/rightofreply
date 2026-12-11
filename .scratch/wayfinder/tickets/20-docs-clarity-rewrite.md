@@ -1,5 +1,5 @@
 ---
-Status: open
+Status: closed
 Labels: wayfinder:task
 Assignee: thaura
 ---
@@ -88,3 +88,24 @@ tool does and refuses to do, run it end-to-end without keys, and deploy it
 with keys. An operator can deploy without reading source code. The hosting/
 visibility decision is in the map, and any pre-publication checklist it
 requires is written down.
+
+## Resolution
+
+Shipped in PR #11 (merged 2026-12-11, commit `0592e5a`); review findings fixed
+in `2c048c3`:
+
+- **Structure**: audience-first README (evaluator → operator → contributor);
+  "Is this for you?" positioning first; glossary of the fixed vocabulary;
+  refusals-and-retries documented; API reference table; one env-var register
+  (name, purpose, default, required-when); deployment steps; repository layout.
+- **Keyless five-minute tour**: committed mock provider (`scripts/mock_llm.py`,
+  promoted from ticket 19's demo stub) stands in for the embedder and drafter —
+  only Postgres+pgvector needed. Every command in the tour run as written
+  (ticket-13 standard) against a fresh pgvector container.
+- **Hosting/visibility**: deliberately *not* decided in the rewrite — the
+  restructure works regardless. It needs Tariq's call (GitHub Pages needs a
+  public repo or Pro; Netlify/CF Pages can host public docs from this private
+  repo; live demo is optional, ≈$5/mo at cheapest with keys). Still open —
+  tracked in the map's open questions until decided.
+- **Follow-on found by the review**: the rewrite honestly documented two
+  declared-but-inert safeguards, which became ticket 21 (closed in PR #12).
