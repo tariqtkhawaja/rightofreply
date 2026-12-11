@@ -117,6 +117,15 @@ and the security model.
   storage. Findings: `docs/research/ingestion-legal.md` on branch
   `research/ingestion-legal`, merged to `main`.
 
+- [Deployment target and CI for the skeleton](tickets/02-deployment-ci.md) —
+  Railway (app) + Railway Postgres (pgvector pre-enabled, ~$5/mo) as the one-platform
+  PaaS choice: deploy-from-git, no VPS ops burden; runner-ups Fly+Neon and Supabase
+  recorded with reasons. GitHub Actions per-PR CI with four jobs — ruff, mypy, unit +
+  integration tests against a real `pgvector/pgvector:pg16` service container (fakes
+  would test a fiction given tickets 09/11's mechanical gates), and the injection
+  synthetic-corpus suite as a required hermetic job per ticket 06. Deploy automation,
+  coverage gates, scanners explicitly out of scope for minimum CI.
+
 ## Not yet specified
 
 - **Later phases — mapped, not started**: web review dashboard; email/Slack delivery of
