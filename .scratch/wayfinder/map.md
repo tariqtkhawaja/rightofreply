@@ -126,6 +126,17 @@ and the security model.
   synthetic-corpus suite as a required hermetic job per ticket 06. Deploy automation,
   coverage gates, scanners explicitly out of scope for minimum CI.
 
+- [API skeleton security components: rate limiting and input validation](tickets/03-security-components.md) —
+  pydantic v2 via FastAPI's built-in validation, nothing extra: strict models
+  (`extra="forbid"`), bounded fields in the models, `response_model` on every route, one
+  shared error shape extending ticket 01's 401 vocabulary across 401/403/422/429. Rate
+  limiting in-app, per-route, bearer-token-keyed token bucket with differentiated limits
+  (low default, tight caps on LLM-touching routes) — bounding metered LLM spend, not DDoS
+  (Railway's edge job); in-memory counters, limits in env, 429s in the shared shape.
+  README security model gets claim+mechanism+limitation entries; validation framed as
+  perimeter, not injection defence, with a pointer to ticket 10's separate defences
+  section.
+
 ## Not yet specified
 
 - **Later phases — mapped, not started**: web review dashboard; email/Slack delivery of
